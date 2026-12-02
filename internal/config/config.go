@@ -50,6 +50,11 @@ type Config struct {
 	// PublicURL is the address users reach the server at ("https://wiekko.example.com"),
 	// without a trailing slash. Empty: links are built from the request.
 	PublicURL string
+	// ImprintURL and PrivacyURL are the operator's imprint and privacy notice
+	// (absolute http(s) URLs). The sign-in pages and the About dialog link to
+	// them when set.
+	ImprintURL string
+	PrivacyURL string
 	// TrustedProxies are the addresses whose X-Forwarded-For header is
 	// believed when determining a client's address. Empty: none.
 	TrustedProxies []netip.Prefix

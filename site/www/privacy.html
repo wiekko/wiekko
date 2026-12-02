@@ -1,0 +1,156 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 Jesco Freund (daemotron) -->
+<!-- SPDX-License-Identifier: EUPL-1.2 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy notice – Wiekko</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="de" href="/datenschutz">
+<link rel="stylesheet" href="legal.css">
+</head>
+<body>
+<main>
+  <header>
+    <a href="/" aria-label="Wiekko">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 64" fill="none" role="img" aria-label="Wiekko">
+        <circle cx="32" cy="32" r="30" fill="#4f46e5"/>
+        <circle cx="32" cy="32" r="22" fill="none" stroke="#c7d2fe" stroke-width="1.5" opacity="0.3"/>
+        <circle cx="18.8" cy="38.8" r="3.8" fill="#c7d2fe"/>
+        <circle cx="26.16" cy="19.44" r="4.2" fill="#c7d2fe"/>
+        <path d="M20 36 L24 22" stroke="#c7d2fe" stroke-width="2" stroke-linecap="round" fill="none"/>
+        <path d="M28 21 L35 30" stroke="#c7d2fe" stroke-width="2" stroke-linecap="round" fill="none"/>
+        <path d="m41.04 30.96 12-6" stroke="#fbbf24" stroke-width="3" stroke-linecap="round" fill="none"/>
+        <path d="m47.253 23.338 6.395 0.32-1.716 6.169" stroke="#fbbf24" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <circle cx="37.36" cy="32.64" r="4" fill="#c7d2fe"/>
+        <circle cx="30" cy="44" r="2" fill="#c7d2fe" opacity="0.5"/>
+        <text x="76" y="42" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="28" font-weight="700"><tspan fill="var(--brand)">Wiek</tspan><tspan fill="currentColor">ko</tspan></text>
+      </svg>
+    </a>
+    <nav class="lang"><a href="/datenschutz" hreflang="de" lang="de">Deutsch</a></nav>
+  </header>
+
+  <h1>Privacy notice</h1>
+  <p class="muted">Last updated: December 2026. This is a translation; the
+    <a href="/datenschutz" hreflang="de">German version</a> is the binding one.</p>
+
+  <p>This notice describes the personal data we process when you</p>
+  <ul>
+    <li>visit <strong>wiekko.net</strong> or download the <code>wiekko</code> command line client from it,</li>
+    <li>read the documentation at <strong>docs.wiekko.net</strong>, or</li>
+    <li>use the Wiekko instance at <strong>cloud.wiekko.net</strong>.</li>
+  </ul>
+  <p>Wiekko is also available as software to run yourself. Wiekko instances run by others are the
+    responsibility of their operators; this notice does not cover them.</p>
+
+  <h2>1. Controller</h2>
+  <address>
+    {{LEGAL_NAME}}<br>
+    {{LEGAL_STREET}}<br>
+    {{LEGAL_CITY}}<br>
+    Germany<br>
+    Email: <a href="mailto:{{LEGAL_EMAIL}}">{{LEGAL_EMAIL}}</a>
+  </address>
+  <p>No data protection officer has been appointed, as there is no obligation to do so.</p>
+
+  <h2>2. Hosting</h2>
+  <p>All three services run on servers of Hetzner Online GmbH, Industriestr. 25, 91710 Gunzenhausen,
+    Germany, in data centres in Germany. Hetzner processes the data on our behalf under a data processing
+    agreement (Art. 28 GDPR).</p>
+
+  <h2>3. Visiting the website and the documentation</h2>
+  <p>Whenever wiekko.net or docs.wiekko.net is accessed – including by the install scripts and by
+    <code>wiekko update</code>, which fetch releases from wiekko.net – your browser or program necessarily
+    sends data to our server. The web server records:</p>
+  <ul>
+    <li>IP address,</li>
+    <li>date and time,</li>
+    <li>the address requested, status code and amount of data sent,</li>
+    <li>the page you came from (referrer), if sent,</li>
+    <li>browser or program and operating system (user agent).</li>
+  </ul>
+  <p>We use this to deliver pages and files, and to keep the service secure and analyse faults. The legal
+    basis is Art. 6 (1) (f) GDPR; our legitimate interest is a secure, working service. The logs are deleted
+    after 14 days.</p>
+  <p>The website and the documentation set no cookies, use no analytics or tracking services and load
+    nothing from third parties (such as fonts or scripts). The documentation keeps your display choices
+    (colour theme, sidebar state) in your browser's local storage; they never leave your device. This is
+    strictly necessary for the display you asked for (§ 25 (2) no. 2 TDDDG).</p>
+
+  <h2>4. Using cloud.wiekko.net</h2>
+
+  <h3>Account</h3>
+  <p>For an account we process your username, display name, email address and password (as a hash only);
+    with two-factor sign-in enabled, its secret and the hashes of the recovery codes; and the access tokens
+    you create (as hashes only). Email address and display name are stored encrypted. The legal basis is
+    Art. 6 (1) (b) GDPR: without this data we cannot provide an account.</p>
+
+  <h3>Content</h3>
+  <p>What you enter in Wiekko (requirements, test cases, defects, comments, files and so on) is stored with
+    your account as its author and the time; changes are kept in an audit trail. Members of the products
+    concerned can see this content. The legal basis is Art. 6 (1) (b) GDPR.</p>
+
+  <h3>Cookies and local storage</h3>
+  <p>The application only uses cookies and browser storage that are strictly necessary for it to work
+    (§ 25 (2) no. 2 TDDDG). No consent is needed for these; we use no cookies for analytics, advertising
+    or tracking.</p>
+  <div class="table">
+    <table>
+      <thead><tr><th>Name</th><th>Type</th><th>Purpose</th><th>Duration</th></tr></thead>
+      <tbody>
+        <tr><td><code>wiekko_session</code></td><td>cookie</td><td>keeps you signed in</td>
+          <td>until you sign out or close the browser; the session itself ends on the server after
+            24 hours</td></tr>
+        <tr><td><code>wiekko_login_challenge</code></td><td>cookie</td><td>links the two steps of two-factor
+          sign-in</td><td>5 minutes</td></tr>
+        <tr><td><code>theme</code></td><td>local storage</td><td>remembers light or dark mode</td>
+          <td>until you clear it</td></tr>
+        <tr><td><code>htmx-history-cache</code></td><td>local storage</td><td>recently visited pages, so the
+          browser's Back button is fast</td><td>until you clear it</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Sign-in protection and server log</h3>
+  <p>To stop passwords being guessed, the server keeps the IP address and username of failed sign-in
+    attempts in memory for 15 minutes. Failed sign-ins (with username, IP address and user agent) and
+    administrators' administrative actions (with IP address) are recorded in the server log; other requests
+    are logged without an IP address. The logs are deleted after 14 days. The legal basis is
+    Art. 6 (1) (f) GDPR; our legitimate interest is keeping accounts and the service secure.</p>
+
+  <h3>Emails</h3>
+  <p>Invitations and password reset emails are sent to the address given through an email service provider
+    acting on our behalf (Art. 28 GDPR).</p>
+
+  <h3>Retention and deletion</h3>
+  <p>We keep account data for as long as your account exists. You can request the deletion of your account
+    in your account settings or by writing to us. Deleting the account deletes your account data; content
+    you contributed to a product stays available to its other members, but is no longer connected to your
+    name or email address.</p>
+
+  <h2>5. Recipients and third countries</h2>
+  <p>Your data is only received by the processors named above (hosting, email delivery) and, on
+    cloud.wiekko.net, by the members of the products you work on. No data is transferred to countries
+    outside the EU or EEA.</p>
+
+  <h2>6. Your rights</h2>
+  <p>You have the right of access (Art. 15 GDPR), rectification (Art. 16), erasure (Art. 17), restriction
+    of processing (Art. 18) and data portability (Art. 20). Contact us at the address above.</p>
+  <p><strong>Right to object:</strong> where we process data on the basis of Art. 6 (1) (f) GDPR, you may
+    object at any time on grounds relating to your particular situation (Art. 21 GDPR).</p>
+  <p>You also have the right to lodge a complaint with a data protection supervisory authority
+    (Art. 77 GDPR), in particular in the member state of your habitual residence, place of work or place of
+    the alleged infringement.</p>
+
+  <h2>7. Automated decisions</h2>
+  <p>No automated decision-making, including profiling (Art. 22 GDPR), takes place.</p>
+
+  <footer class="muted">
+    <a href="/">Wiekko</a>
+    <a href="/imprint">Imprint</a>
+    <a href="/privacy">Privacy</a>
+  </footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 Jesco Freund (daemotron) -->
+<!-- SPDX-License-Identifier: EUPL-1.2 -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Impressum – Wiekko</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="en" href="/imprint">
+<link rel="stylesheet" href="legal.css">
+</head>
+<body>
+<main>
+  <header>
+    <a href="/" aria-label="Wiekko">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 64" fill="none" role="img" aria-label="Wiekko">
+        <circle cx="32" cy="32" r="30" fill="#4f46e5"/>
+        <circle cx="32" cy="32" r="22" fill="none" stroke="#c7d2fe" stroke-width="1.5" opacity="0.3"/>
+        <circle cx="18.8" cy="38.8" r="3.8" fill="#c7d2fe"/>
+        <circle cx="26.16" cy="19.44" r="4.2" fill="#c7d2fe"/>
+        <path d="M20 36 L24 22" stroke="#c7d2fe" stroke-width="2" stroke-linecap="round" fill="none"/>
+        <path d="M28 21 L35 30" stroke="#c7d2fe" stroke-width="2" stroke-linecap="round" fill="none"/>
+        <path d="m41.04 30.96 12-6" stroke="#fbbf24" stroke-width="3" stroke-linecap="round" fill="none"/>
+        <path d="m47.253 23.338 6.395 0.32-1.716 6.169" stroke="#fbbf24" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <circle cx="37.36" cy="32.64" r="4" fill="#c7d2fe"/>
+        <circle cx="30" cy="44" r="2" fill="#c7d2fe" opacity="0.5"/>
+        <text x="76" y="42" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="28" font-weight="700"><tspan fill="var(--brand)">Wiek</tspan><tspan fill="currentColor">ko</tspan></text>
+      </svg>
+    </a>
+    <nav class="lang"><a href="/imprint" hreflang="en" lang="en">English</a></nav>
+  </header>
+
+  <h1>Impressum</h1>
+  <p class="muted">Gilt für wiekko.net, docs.wiekko.net und cloud.wiekko.net.</p>
+
+  <h2>Angaben gemäß § 5 DDG</h2>
+  <address>
+    {{LEGAL_NAME}}<br>
+    {{LEGAL_STREET}}<br>
+    {{LEGAL_CITY}}<br>
+    Deutschland
+  </address>
+
+  <h2>Kontakt</h2>
+  <p>
+    E-Mail: <a href="mailto:{{LEGAL_EMAIL}}">{{LEGAL_EMAIL}}</a><br>
+    Telefon: {{LEGAL_PHONE}}
+  </p>
+
+  <h2>Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV</h2>
+  <p>{{LEGAL_NAME}}, Anschrift wie oben.</p>
+
+  <h2>Verbraucherstreitbeilegung</h2>
+  <p>Wir sind nicht bereit und nicht verpflichtet, an Streitbeilegungsverfahren vor einer
+    Verbraucherschlichtungsstelle teilzunehmen.</p>
+
+  <h2>Datenschutz</h2>
+  <p>Wie wir mit personenbezogenen Daten umgehen, steht in der <a href="/datenschutz">Datenschutzerklärung</a>.</p>
+
+  <footer class="muted">
+    <a href="/">Wiekko</a>
+    <a href="/impressum">Impressum</a>
+    <a href="/datenschutz">Datenschutz</a>
+  </footer>
+</main>
+</body>
+</html>

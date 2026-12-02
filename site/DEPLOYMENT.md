@@ -52,6 +52,25 @@ No token: unlike the documentation site, the build needs no git tags.
    `/data/releases/`. The image prepares `/data` for its user (uid 101), so a fresh named volume is
    writable; a bind mount must be writable by uid 101.
 6. Health check: path `/releases/latest.json`, port `8080`.
+7. **Imprint details:** under **Environment Variables**, add the five variables below and tick
+   **Build Variable** on each, so Coolify passes them to `docker build` as build arguments.
+
+### Imprint details
+
+The imprint and privacy pages (`site/www/impressum.html`, `imprint.html`, `datenschutz.html`,
+`privacy.html`) hold placeholders instead of the provider's details, because the repository has a public
+mirror. The image build fills them in (`site/legal.sh`) from these build arguments:
+
+| Build argument | Placeholder | Example |
+|---|---|---|
+| `SITE_LEGAL_NAME` | `{{LEGAL_NAME}}` | `Erika Mustermann` |
+| `SITE_LEGAL_STREET` | `{{LEGAL_STREET}}` | `Musterweg 1` |
+| `SITE_LEGAL_CITY` | `{{LEGAL_CITY}}` | `12345 Musterstadt` |
+| `SITE_LEGAL_EMAIL` | `{{LEGAL_EMAIL}}` | `kontakt@example.com` |
+| `SITE_LEGAL_PHONE` | `{{LEGAL_PHONE}}` | `+49 30 1234567` |
+
+The build fails if one is missing or empty, so a deployment never shows a page without the legally
+required details. For a local image, export them before `just site-container`.
 
 ### 2. Automatic deployment
 

@@ -15,7 +15,7 @@ func clearWiekkoEnv(t *testing.T) {
 		"WIEKKO_DB_DRIVER", "WIEKKO_DB_DSN", "WIEKKO_SESSION_TTL",
 		"WIEKKO_PBKDF2_ITERATIONS", "WIEKKO_COOKIE_SECURE",
 		"WIEKKO_ENCRYPTION_KEY", "WIEKKO_ADMIN_USER", "WIEKKO_ADMIN_PASSWORD",
-		"WIEKKO_PUBLIC_URL",
+		"WIEKKO_PUBLIC_URL", "WIEKKO_IMPRINT_URL", "WIEKKO_PRIVACY_URL",
 		"WIEKKO_MAIL_TRANSPORT", "WIEKKO_MAIL_FROM", "WIEKKO_MAIL_MAX_PER_HOUR",
 		"WIEKKO_SMTP_HOST", "WIEKKO_SMTP_PORT", "WIEKKO_SMTP_TLS",
 		"WIEKKO_SMTP_USERNAME", "WIEKKO_SMTP_PASSWORD", "WIEKKO_MAIL_API_KEY",
@@ -306,6 +306,45 @@ func TestPublicURL(t *testing.T) {
 		t.Setenv("WIEKKO_PUBLIC_URL", bad)
 		if _, err := Load(nil); err == nil {
 			t.Errorf("Load accepted public URL %q", bad)
+		}
+	}
+}
+
+// The imprint and privacy links come from the environment or flags, and must
+// be absolute http(s) URLs.
+func TestLegalURLs(t *testing.T) {
+	clearWiekkoEnv(t)
+
+	cfg, err := Load(nil)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.ImprintURL != "" || cfg.PrivacyURL != "" {
+		t.Errorf("defaults = %q, %q, want empty", cfg.ImprintURL, cfg.PrivacyURL)
+	}
+
+	t.Setenv("WIEKKO_IMPRINT_URL", " https://example.com/imprint ")
+	t.Setenv("WIEKKO_PRIVACY_URL", "https://example.com/privacy/")
+	cfg, err = Load(nil)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.ImprintURL != "https://example.com/imprint" || cfg.PrivacyURL != "https://example.com/privacy/" {
+		t.Errorf("env = %q, %q", cfg.ImprintURL, cfg.PrivacyURL)
+	}
+
+	cfg, err = Load([]string{"--imprint-url", "http://localhost/i", "--privacy-url", "http://localhost/p"})
+	if err != nil {
+		t.Fatalf("Load with flags: %v", err)
+	}
+	if cfg.ImprintURL != "http://localhost/i" || cfg.PrivacyURL != "http://localhost/p" {
+		t.Errorf("flags = %q, %q", cfg.ImprintURL, cfg.PrivacyURL)
+	}
+
+	for _, bad := range []string{"example.com/imprint", "/imprint", "javascript:alert(1)", "https://", "https://u:p@example.com/"} {
+		t.Setenv("WIEKKO_PRIVACY_URL", bad)
+		if _, err := Load(nil); err == nil {
+			t.Errorf("Load accepted privacy URL %q", bad)
 		}
 	}
 }

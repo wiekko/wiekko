@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"wiekko.net/internal/buildinfo"
+	"wiekko.net/web/templates"
 	"wiekko.net/web/templates/ui"
 )
 
@@ -93,6 +94,20 @@ templ AboutModal() {
 					}
 				</p>
 			</div>
+			if links := templates.LegalLinksFrom(ctx); links.Any() {
+				<p class="flex gap-4 border-t border-gray-200 pt-4 dark:border-gray-700" data-legal-links>
+					if links.ImprintURL != "" {
+						@externalLink(links.ImprintURL) {
+							Imprint
+						}
+					}
+					if links.PrivacyURL != "" {
+						@externalLink(links.PrivacyURL) {
+							Privacy
+						}
+					}
+				</p>
+			}
 		</div>
 	}
 }

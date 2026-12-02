@@ -4,10 +4,12 @@
 package patterns
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	"wiekko.net/internal/buildinfo"
+	"wiekko.net/web/templates"
 )
 
 // A release pins the CLI install to itself; a build between releases installs
@@ -33,5 +35,31 @@ func TestDocsURL(t *testing.T) {
 	}
 	if got := DocsURL("cli/setup.html"); got != want {
 		t.Errorf("DocsURL = %q, want %q", got, want)
+	}
+}
+
+// The About dialog links the operator's imprint and privacy notice when they
+// are configured, and nothing in their place otherwise.
+func TestAboutLegalLinks(t *testing.T) {
+	render := func(ctx context.Context) string {
+		t.Helper()
+		var sb strings.Builder
+		if err := AboutModal().Render(ctx, &sb); err != nil {
+			t.Fatal(err)
+		}
+		return sb.String()
+	}
+	if out := render(context.Background()); strings.Contains(out, "data-legal-links") {
+		t.Error("About dialog shows legal links that are not configured")
+	}
+	ctx := templates.WithLegalLinks(context.Background(), templates.LegalLinks{
+		ImprintURL: "https://example.com/imprint",
+		PrivacyURL: "https://example.com/privacy",
+	})
+	out := render(ctx)
+	for _, want := range []string{`href="https://example.com/imprint"`, `href="https://example.com/privacy"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("About dialog lacks %s", want)
+		}
 	}
 }

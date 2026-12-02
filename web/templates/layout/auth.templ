@@ -27,7 +27,27 @@ templ AuthLayout(meta templates.PageMeta) {
 				<div class="rounded-lg bg-white px-6 py-8 shadow ring-1 ring-gray-200 sm:px-10 dark:bg-gray-900 dark:ring-gray-700">
 					{ children... }
 				</div>
+				@authFooter(templates.LegalLinksFrom(ctx))
 			</div>
 		</div>
 	}
+}
+
+// authFooter says which cookies Wiekko sets and links the operator's imprint
+// and privacy notice. Only cookies strictly necessary for signing in are set,
+// so no consent is asked for (§ 25 (2) no. 2 TDDDG, Art. 5 (3) ePrivacy).
+templ authFooter(links templates.LegalLinks) {
+	<div class="space-y-2 text-center text-xs text-gray-500 dark:text-gray-400" data-auth-footer>
+		<p>Wiekko only uses cookies needed to sign you in and keep you signed in.</p>
+		if links.Any() {
+			<p class="flex justify-center gap-4">
+				if links.ImprintURL != "" {
+					<a href={ templ.SafeURL(links.ImprintURL) } class="hover:text-gray-700 hover:underline dark:hover:text-gray-200">Imprint</a>
+				}
+				if links.PrivacyURL != "" {
+					<a href={ templ.SafeURL(links.PrivacyURL) } class="hover:text-gray-700 hover:underline dark:hover:text-gray-200">Privacy</a>
+				}
+			</p>
+		}
+	</div>
 }

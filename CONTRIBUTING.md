@@ -181,8 +181,15 @@ wiekko.net serves a landing page, the CLI install scripts (`install.sh`, `instal
 archives under `/releases/`, which `wiekko update` also reads. Everything for it lives in `site/`:
 
 - `site/www/`: the landing page and the install scripts, served as they are. `site/www/favicon.svg` is a
-  copy of `docs-site/theme/favicon.svg`, and `index.html` inlines a copy of `web/static/img/logo.svg`;
-  update them when the logo changes.
+  copy of `docs-site/theme/favicon.svg`, and `index.html` and the legal pages inline a copy of
+  `web/static/img/logo.svg`; update them when the logo changes.
+- The legal pages, served without `.html`: `impressum` and `datenschutz` (German, binding), `imprint` and
+  `privacy` (English translations), styled by `legal.css`. The provider's name, address, email and phone
+  are placeholders (`{{LEGAL_NAME}}` etc.) that `site/legal.sh` fills in from build arguments when the
+  image is built (see `site/DEPLOYMENT.md`, "Imprint details"); never commit the real details. They cover wiekko.net, docs.wiekko.net and
+  cloud.wiekko.net: the documentation links to them from its sidebar, and cloud.wiekko.net through
+  `WIEKKO_IMPRINT_URL` and `WIEKKO_PRIVACY_URL`. Keep both languages in step, and update the privacy
+  notice when what the sites or the server store changes (cookies, browser storage, logs, processors).
 - `site/dist.sh`: builds the CLI for linux, darwin and windows on amd64 and arm64, and writes per release
   `wiekko_<version>_<os>_<arch>.tar.gz` (`.zip` for windows), `SHA256SUMS` and `release.json`
   (`{"version", "api_level"}`). Only release versions are packaged; a `+dev` tree fails.

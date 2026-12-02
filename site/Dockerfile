@@ -48,10 +48,25 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 FROM scratch AS export
 COPY --from=dist /dist/ /dist/
 
+# The pages, with the provider's details filled into the imprint and privacy
+# notice (site/legal.sh). The details are not in the repository; the build
+# fails without them. They are public on the site anyway, so build arguments
+# (visible in the image's history) are fine.
+FROM ${RUNTIME_IMAGE} AS www
+USER root
+COPY site/www/ /www/
+COPY site/legal.sh /legal.sh
+ARG SITE_LEGAL_NAME
+ARG SITE_LEGAL_STREET
+ARG SITE_LEGAL_CITY
+ARG SITE_LEGAL_EMAIL
+ARG SITE_LEGAL_PHONE
+RUN sh /legal.sh /www
+
 FROM ${RUNTIME_IMAGE} AS runtime
 
 COPY site/nginx.conf /etc/nginx/conf.d/default.conf
-COPY site/www/ /usr/share/nginx/html/
+COPY --from=www /www/ /usr/share/nginx/html/
 COPY --from=dist /dist/ /opt/wiekko/releases/
 # Owned by the image's user (101), so a fresh named volume mounted at /data is
 # writable (Docker copies ownership into an empty named volume).

@@ -33,4 +33,21 @@
   link.href = (typeof path_to_root === "string" ? path_to_root : "") + "index.html";
   link.innerHTML = svg;
   box.insertBefore(link, box.firstChild);
+
+  // Imprint and privacy notice of the site, on wiekko.net, below the table
+  // of contents. Here rather than in a script of its own because every
+  // version's book.toml loads this file (build.sh gives old versions today's
+  // theme files, but not today's book.toml).
+  var legal = document.createElement("p");
+  legal.className = "sidebar-legal";
+  [
+    ["https://wiekko.net/imprint", "Imprint"],
+    ["https://wiekko.net/privacy", "Privacy"],
+  ].forEach(function (item) {
+    var a = document.createElement("a");
+    a.href = item[0];
+    a.textContent = item[1];
+    legal.appendChild(a);
+  });
+  box.appendChild(legal);
 })();

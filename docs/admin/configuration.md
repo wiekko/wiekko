@@ -149,6 +149,34 @@ limited.
 
 Logs are JSON, one entry per line.
 
+### Imprint and privacy notice
+
+| Variable | Flag | Default | Meaning |
+|---|---|---|---|
+| `WIEKKO_IMPRINT_URL` | `--imprint-url` | empty | Address of your imprint (legal notice), such as `https://example.com/imprint` |
+| `WIEKKO_PRIVACY_URL` | `--privacy-url` | empty | Address of your privacy notice, such as `https://example.com/privacy` |
+
+When set, the sign-in, registration and password reset pages link to these pages, and so does the About
+dialog of the user menu. The server does not start if a value is not an absolute `http` or `https` URL.
+
+Whoever runs a Wiekko server open to others is usually required to provide both, in the EU in particular.
+The pages are yours to write: Wiekko cannot know who runs it or how. What Wiekko itself stores, for your
+privacy notice:
+
+- **Cookies:** `wiekko_session` (keeps a user signed in; deleted when the browser closes, the session
+  ends on the server after `WIEKKO_SESSION_TTL`) and `wiekko_login_challenge` (links the two steps of a
+  two-factor sign-in; 5 minutes). Both are strictly necessary, so no consent banner is needed; the sign-in
+  pages say which cookies are set.
+- **Browser storage:** `theme` (light or dark mode) and `htmx-history-cache` (recently visited pages, for
+  the Back button), in the browser's local storage.
+- **Account data:** username, display name and email address (the latter two encrypted, see
+  [Encryption](#encryption)), password and token hashes, the two-factor secret (encrypted).
+- **Logs:** requests are logged without the client's address. Failed sign-ins (username, IP address,
+  user agent) and administrators' actions (IP address) are logged with it, see [Logging](#logging).
+  Failed sign-ins are also counted by IP address and username in memory for 15 minutes.
+- **No third parties:** the web interface loads nothing from other servers; fonts and scripts come with
+  `wiekkod`. Emails go through the transport you configure under [Mail](#mail).
+
 ### Development
 
 | Variable | Flag | Default | Meaning |

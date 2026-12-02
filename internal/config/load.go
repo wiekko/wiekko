@@ -41,6 +41,13 @@ func Load(args []string) (*Config, error) {
 	}
 	cfg.PublicURL = publicURL
 
+	if cfg.ImprintURL, err = checkLinkURL("imprint", cfg.ImprintURL); err != nil {
+		return nil, err
+	}
+	if cfg.PrivacyURL, err = checkLinkURL("privacy", cfg.PrivacyURL); err != nil {
+		return nil, err
+	}
+
 	if err := loadMail(cfg); err != nil {
 		return nil, err
 	}
@@ -124,6 +131,12 @@ func applyEnv(cfg *Config) {
 	if v := os.Getenv("WIEKKO_PUBLIC_URL"); v != "" {
 		cfg.PublicURL = v
 	}
+	if v := os.Getenv("WIEKKO_IMPRINT_URL"); v != "" {
+		cfg.ImprintURL = v
+	}
+	if v := os.Getenv("WIEKKO_PRIVACY_URL"); v != "" {
+		cfg.PrivacyURL = v
+	}
 }
 
 func applyFlags(cfg *Config, args []string, trustedProxies *string) error {
@@ -143,6 +156,8 @@ func applyFlags(cfg *Config, args []string, trustedProxies *string) error {
 	maxUpload := fs.String("max-upload-bytes", "", "")
 	allowedUploads := fs.String("allowed-upload-types", "", "")
 	publicURL := fs.String("public-url", "", "")
+	imprintURL := fs.String("imprint-url", "", "")
+	privacyURL := fs.String("privacy-url", "", "")
 	proxies := fs.String("trusted-proxies", "", "")
 
 	if err := fs.Parse(args); err != nil {
@@ -183,6 +198,10 @@ func applyFlags(cfg *Config, args []string, trustedProxies *string) error {
 			cfg.AllowedUploads = *allowedUploads
 		case "public-url":
 			cfg.PublicURL = *publicURL
+		case "imprint-url":
+			cfg.ImprintURL = *imprintURL
+		case "privacy-url":
+			cfg.PrivacyURL = *privacyURL
 		case "trusted-proxies":
 			*trustedProxies = *proxies
 		}
@@ -206,6 +225,20 @@ func normalizePublicURL(raw string) (string, error) {
 		return "", fmt.Errorf("config: public URL %q must not contain credentials, a query or a fragment", raw)
 	}
 	return strings.TrimRight(u.String(), "/"), nil
+}
+
+// checkLinkURL checks that raw, the address of the page named by what, is an
+// absolute http(s) URL, and returns it trimmed. Empty stays empty.
+func checkLinkURL(what, raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
+		return "", fmt.Errorf("config: %s URL %q must be an absolute http or https URL, like https://example.com/%s", what, raw, what)
+	}
+	return raw, nil
 }
 
 // ParseTrustedProxies parses a comma-separated list of addresses and CIDR

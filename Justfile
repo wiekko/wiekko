@@ -96,9 +96,14 @@ dist version="":
 
 # Stop it with Ctrl+C. Releases live in the container only, unless you mount a
 # volume at /data. As with dist, a +dev tree needs a test version.
+# The imprint details come from SITE_LEGAL_NAME, SITE_LEGAL_STREET,
+# SITE_LEGAL_CITY, SITE_LEGAL_EMAIL and SITE_LEGAL_PHONE in the environment;
+# the build fails without them (site/legal.sh).
 # Build the download site image and serve it on http://localhost:8080
 site-container version="":
-    {{ CONTAINER }} build -f site/Dockerfile -t wiekko-site --build-arg VERSION={{ version }} .
+    {{ CONTAINER }} build -f site/Dockerfile -t wiekko-site --build-arg VERSION={{ version }} \
+        --build-arg SITE_LEGAL_NAME --build-arg SITE_LEGAL_STREET --build-arg SITE_LEGAL_CITY \
+        --build-arg SITE_LEGAL_EMAIL --build-arg SITE_LEGAL_PHONE .
     {{ CONTAINER }} run --rm -p 8080:8080 wiekko-site
 
 # Needs mdbook on the PATH. Shows the working tree only, without other versions.

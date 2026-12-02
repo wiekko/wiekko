@@ -71,7 +71,7 @@
   }
   .cmd button:hover { color: var(--text); }
   section p { margin: 16px 0 0; font-size: 14px; }
-  footer { margin-top: 40px; font-size: 13px; }
+  footer { margin-top: 40px; font-size: 13px; display: flex; gap: 16px; flex-wrap: wrap; }
 </style>
 </head>
 <body>
@@ -118,7 +118,13 @@
       <a href="/releases/">Downloads</a>; then see <a href="https://docs.wiekko.net/stable/cli/setup.html">Setting up the CLI</a>.</p>
   </section>
 
-  <footer class="muted">Wiekko</footer>
+  <footer class="muted">
+    <span>Wiekko</span>
+    <a href="/imprint">Imprint</a>
+    <a href="/privacy">Privacy</a>
+    <a href="/impressum" lang="de">Impressum</a>
+    <a href="/datenschutz" lang="de">Datenschutz</a>
+  </footer>
 </main>
 <script>
   for (const button of document.querySelectorAll(".cmd button")) {

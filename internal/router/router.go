@@ -10,6 +10,7 @@ import (
 	"wiekko.net/internal/controller"
 	"wiekko.net/internal/middleware"
 	"wiekko.net/internal/service"
+	"wiekko.net/web/templates"
 )
 
 // Options are the settings the HTTP layer needs besides the services.
@@ -26,6 +27,8 @@ type Options struct {
 	TrustedProxies []netip.Prefix
 	// PublicURL is the address users reach the server at, if configured.
 	PublicURL string
+	// Legal are the operator's imprint and privacy notice, if configured.
+	Legal templates.LegalLinks
 }
 
 // New creates the top-level HTTP handler with all routes and middleware applied.
@@ -56,7 +59,20 @@ func New(svc *service.Services, opts Options) (http.Handler, error) {
 		middleware.LimitBody(opts.MaxUploadBytes),
 		middleware.Authenticate(svc.Auth, svc.Auth),
 		middleware.RequireTwoFactorEnrollment(svc.TwoFactor),
+		withLegalLinks(opts.Legal),
 	)
 
 	return stack(mux), nil
+}
+
+// withLegalLinks hands the imprint and privacy links to the templates.
+func withLegalLinks(links templates.LegalLinks) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		if !links.Any() {
+			return next
+		}
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(templates.WithLegalLinks(r.Context(), links)))
+		})
+	}
 }

@@ -1,7 +1,20 @@
 /* SPDX-FileCopyrightText: 2026 Jesco Freund (daemotron) */
 /* SPDX-License-Identifier: EUPL-1.2 */
 
-/* Sidebar logo; see logo.js. */
+/* Sidebar logo and legal links; see logo.js. */
+
+.sidebar-legal {
+    display: flex;
+    gap: 16px;
+    margin: 24px 0 8px;
+    padding: 0 10px;
+    font-size: 0.85em;
+    opacity: 0.8;
+}
+
+.sidebar-legal a {
+    color: var(--sidebar-fg);
+}
 
 .sidebar-logo {
     display: block;

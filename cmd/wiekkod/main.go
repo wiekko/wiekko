@@ -29,6 +29,7 @@ import (
 	"wiekko.net/internal/service"
 	"wiekko.net/internal/storage"
 	"wiekko.net/internal/store"
+	"wiekko.net/web/templates"
 )
 
 func main() {
@@ -159,6 +160,7 @@ func main() {
 		MaxUploadBytes: cfg.MaxUploadBytes,
 		TrustedProxies: cfg.TrustedProxies,
 		PublicURL:      cfg.PublicURL,
+		Legal:          templates.LegalLinks{ImprintURL: cfg.ImprintURL, PrivacyURL: cfg.PrivacyURL},
 	})
 	if err != nil {
 		slog.Error("failed to set up the HTTP handler", "err", err)
