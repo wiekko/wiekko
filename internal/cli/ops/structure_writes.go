@@ -363,6 +363,37 @@ func (s *Session) LinkTestCase(ctx context.Context, in TestCaseLinks) (*TestCase
 	return s.ShowTestCase(ctx, tc.ID)
 }
 
+// TestCaseChange changes a test case's text; nil fields stay as they are.
+type TestCaseChange struct {
+	Ref         string  `json:"ref" jsonschema:"the test case: test identifier, short ID or ID"`
+	Title       *string `json:"title,omitempty" jsonschema:"new title"`
+	Description *string `json:"description,omitempty" jsonschema:"new Markdown description, replacing the whole text; empty clears it"`
+}
+
+// UpdateTestCase changes a test case's title or description (developer
+// role, DF-7).
+func (s *Session) UpdateTestCase(ctx context.Context, in TestCaseChange) (*TestCaseDetail, error) {
+	if strings.TrimSpace(in.Ref) == "" {
+		return nil, errors.New("a test case reference is required")
+	}
+	if in.Title == nil && in.Description == nil {
+		return nil, errors.New("nothing to change: give a title or description")
+	}
+	title, err := newTitle(in.Title)
+	if err != nil {
+		return nil, err
+	}
+	tc, err := s.findTestCase(ctx, in.Ref)
+	if err != nil {
+		return nil, err
+	}
+	patch := client.TestCasePatch{Title: title, Description: in.Description}
+	if _, err := s.C.UpdateTestCase(ctx, s.ProductID, tc.ID, patch); err != nil {
+		return nil, err
+	}
+	return s.ShowTestCase(ctx, tc.ID)
+}
+
 var complianceStates = []string{"not_assessed", "met", "violated"}
 
 // normalizeCompliance accepts "met", "Violated", "not assessed" and the like.

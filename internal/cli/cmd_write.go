@@ -140,27 +140,38 @@ func (f *flagsSet) optionalPriority(value int) *int {
 }
 
 func requirementUpdateCommand(group, fixedKind string) *command {
-	var parent string
+	var parent, title string
 	var priority int
+	var desc, dod textFlags
 	var set flagsSet
 	name := group + " update"
 	return &command{
 		name:    name,
 		args:    "<FR-12|ID>",
-		summary: "change an item's parent or priority (owner role)",
+		summary: "change an item's title, description, definition of done, parent or priority (owner role)",
 		flags: func(fs *flag.FlagSet) {
 			set.bind(fs)
+			fs.StringVar(&title, "title", "", "new title")
+			desc.bind(fs, "body", "new Markdown description, replacing the whole text (empty clears it)")
+			dod.bind(fs, "dod", "new Markdown definition of done, replacing the whole text (empty clears it)")
 			fs.StringVar(&parent, "parent", "", `new parent, e.g. FR-3; "" moves the item to the top level`)
 			fs.IntVar(&priority, "priority", 0, priorityUsage)
 		},
 		run: func(ctx context.Context, a *app, args []string) error {
 			if len(args) != 1 {
-				return usageErr(fmt.Errorf("usage: wiekko %s <FR-12|ID> [--parent <FR-3|\"\">] [--priority N]", name))
+				return usageErr(fmt.Errorf("usage: wiekko %s <FR-12|ID> [--title …] [--body …|--body-file F] [--dod …|--dod-file F] [--parent <FR-3|\"\">] [--priority N]", name))
 			}
 			in := ops.BacklogItemChange{Ref: args[0], Parent: set.optional("parent", parent),
-				Priority: set.optionalPriority(priority), Kind: fixedKind}
-			if in.Parent == nil && in.Priority == nil {
-				return usageErr(errors.New("nothing to change: give --parent or --priority"))
+				Priority: set.optionalPriority(priority), Title: set.optional("title", title), Kind: fixedKind}
+			var err error
+			if in.Description, err = set.optionalText(a, &desc, "body"); err != nil {
+				return err
+			}
+			if in.DefinitionOfDone, err = set.optionalText(a, &dod, "dod"); err != nil {
+				return err
+			}
+			if in.Parent == nil && in.Priority == nil && in.Title == nil && in.Description == nil && in.DefinitionOfDone == nil {
+				return usageErr(errors.New("nothing to change: give --title, --body, --dod, --parent or --priority"))
 			}
 			s, err := a.session()
 			if err != nil {
@@ -239,16 +250,21 @@ func defectCreateCommand() *command {
 	}
 }
 
-// defectUpdateCommand changes a defect's priority (FR-149).
+// defectUpdateCommand changes a defect's title, description or priority
+// (FR-149, DF-7).
 func defectUpdateCommand() *command {
+	var title string
 	var priority int
+	var desc textFlags
 	var set flagsSet
 	return &command{
 		name:    "defect update",
 		args:    "<DF-17>",
-		summary: "change a defect's priority (owner role)",
+		summary: "change a defect's title, description or priority (owner role)",
 		flags: func(fs *flag.FlagSet) {
 			set.bind(fs)
+			fs.StringVar(&title, "title", "", "new title")
+			desc.bind(fs, "body", "new Markdown description, replacing the whole text (empty clears it)")
 			fs.IntVar(&priority, "priority", 0, priorityUsage)
 		},
 		run: func(ctx context.Context, a *app, args []string) error {
@@ -256,9 +272,12 @@ func defectUpdateCommand() *command {
 			if err != nil {
 				return err
 			}
-			in := ops.DefectChange{Ref: ref, Priority: set.optionalPriority(priority)}
-			if in.Priority == nil {
-				return usageErr(errors.New("nothing to change: give --priority"))
+			in := ops.DefectChange{Ref: ref, Priority: set.optionalPriority(priority), Title: set.optional("title", title)}
+			if in.Description, err = set.optionalText(a, &desc, "body"); err != nil {
+				return err
+			}
+			if in.Priority == nil && in.Title == nil && in.Description == nil {
+				return usageErr(errors.New("nothing to change: give --title, --body or --priority"))
 			}
 			s, err := a.session()
 			if err != nil {

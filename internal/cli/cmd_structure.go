@@ -416,6 +416,45 @@ func constraintUpdateCommand() *command {
 
 // --- Test cases ---
 
+// testUpdateCommand changes a test case's title or description (DF-7).
+func testUpdateCommand() *command {
+	var title string
+	var desc textFlags
+	var set flagsSet
+	return &command{
+		name:    "test update",
+		args:    "<test identifier|short ID>",
+		summary: "change a test case's title or description (developer role)",
+		flags: func(fs *flag.FlagSet) {
+			set.bind(fs)
+			fs.StringVar(&title, "title", "", "new title")
+			desc.bind(fs, "body", "new Markdown description, replacing the whole text (empty clears it)")
+		},
+		run: func(ctx context.Context, a *app, args []string) error {
+			ref, err := oneArg("test update", "<test identifier|short ID>", args)
+			if err != nil {
+				return err
+			}
+			in := ops.TestCaseChange{Ref: ref, Title: set.optional("title", title)}
+			if in.Description, err = set.optionalText(a, &desc, "body"); err != nil {
+				return err
+			}
+			if in.Title == nil && in.Description == nil {
+				return usageErr(errors.New("nothing to change: give --title or --body"))
+			}
+			s, err := a.session()
+			if err != nil {
+				return err
+			}
+			d, err := s.UpdateTestCase(ctx, in)
+			if err != nil {
+				return usageIfInput(err)
+			}
+			return a.emit(d, func(w io.Writer, _ output.Format) error { return render.TestCase(w, d) })
+		},
+	}
+}
+
 func testLinkCommand(unlink bool) *command {
 	var in ops.TestCaseLinks
 	verb, summary := "link", "link a test case to a requirement, constraints, capability or component (developer role)"

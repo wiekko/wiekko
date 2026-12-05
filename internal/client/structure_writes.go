@@ -106,6 +106,9 @@ func (c *Client) UnlinkTestCaseConstraint(ctx context.Context, productID, testCa
 type TestCasePatch struct {
 	ComponentID  *string `json:"component_id,omitempty"`
 	CapabilityID *string `json:"capability_id,omitempty"`
+	// Title and Description change the test case's text (DF-7).
+	Title       *string `json:"title,omitempty"`
+	Description *string `json:"description,omitempty"`
 }
 
 // UpdateTestCase patches a test case (developer role).

@@ -52,6 +52,11 @@ type RequirementPatch struct {
 	Archived *bool `json:"archived,omitempty"`
 	// Priority changes the item's priority (FR-149, owner role).
 	Priority *int `json:"priority,omitempty"`
+	// Title, Description and DefinitionOfDone change the item's text
+	// (DF-7, owner role); a pointer to "" clears a text.
+	Title            *string `json:"title,omitempty"`
+	Description      *string `json:"description,omitempty"`
+	DefinitionOfDone *string `json:"definition_of_done,omitempty"`
 }
 
 // UpdateRequirement patches a requirement or task by identifier or ID.
@@ -82,6 +87,9 @@ type DefectPatch struct {
 	Archived *bool `json:"archived,omitempty"`
 	// Priority changes the defect's priority (FR-149, owner role).
 	Priority *int `json:"priority,omitempty"`
+	// Title and Description change the defect's text (DF-7, owner role).
+	Title       *string `json:"title,omitempty"`
+	Description *string `json:"description,omitempty"`
 }
 
 // UpdateDefect patches a defect. Developers may change its status.

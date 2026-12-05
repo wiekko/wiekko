@@ -352,7 +352,7 @@ func testGroup() *command {
 			return a.emit(d, func(w io.Writer, _ output.Format) error { return render.TestCase(w, d) })
 		},
 	}
-	return &command{name: "test", summary: "test cases", subs: []*command{list, show, testSyncCommand(), testLinkCommand(false), testLinkCommand(true)}}
+	return &command{name: "test", summary: "test cases", subs: []*command{list, show, testSyncCommand(), testUpdateCommand(), testLinkCommand(false), testLinkCommand(true)}}
 }
 
 func campaignGroup() *command {

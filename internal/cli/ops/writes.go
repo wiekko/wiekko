@@ -112,6 +112,10 @@ type BacklogItemChange struct {
 	Parent *string `json:"parent,omitempty" jsonschema:"identifier of the new parent requirement or task, e.g. FR-3; empty moves the item to the top level"`
 	// Priority changes the item's priority (FR-149).
 	Priority *int `json:"priority,omitempty" jsonschema:"new priority: 1 is the highest, higher numbers come later, 0 removes the priority"`
+	// Title, Description and DefinitionOfDone change the item's text (DF-7).
+	Title            *string `json:"title,omitempty" jsonschema:"new title"`
+	Description      *string `json:"description,omitempty" jsonschema:"new Markdown description, replacing the whole text; empty clears it"`
+	DefinitionOfDone *string `json:"definition_of_done,omitempty" jsonschema:"new Markdown definition of done, replacing the whole text; empty clears it"`
 	// Kind restricts the change to requirements or tasks (the CLI's
 	// "task update"); not part of a schema.
 	Kind string `json:"-"`
@@ -124,17 +128,22 @@ func (s *Session) UpdateBacklogItem(ctx context.Context, in BacklogItemChange) (
 	if strings.TrimSpace(in.Ref) == "" {
 		return nil, errors.New("an item reference is required")
 	}
-	if in.Parent == nil && in.Priority == nil {
-		return nil, errors.New("nothing to change: give a parent or a priority")
+	if in.Parent == nil && in.Priority == nil && in.Title == nil && in.Description == nil && in.DefinitionOfDone == nil {
+		return nil, errors.New("nothing to change: give a title, description, definition of done, parent or priority")
 	}
 	if err := checkPriority(in.Priority); err != nil {
+		return nil, err
+	}
+	title, err := newTitle(in.Title)
+	if err != nil {
 		return nil, err
 	}
 	r, err := s.requirement(ctx, in.Ref, in.Kind)
 	if err != nil {
 		return nil, err
 	}
-	patch := client.RequirementPatch{Priority: in.Priority}
+	patch := client.RequirementPatch{Priority: in.Priority, Title: title,
+		Description: in.Description, DefinitionOfDone: in.DefinitionOfDone}
 	if in.Parent != nil {
 		parentID := ""
 		if ref := strings.TrimSpace(*in.Parent); ref != "" {
@@ -294,29 +303,49 @@ func checkPriority(p *int) error {
 
 // DefectChange changes a defect; nil fields stay as they are.
 type DefectChange struct {
-	Ref      string `json:"ref" jsonschema:"the defect, e.g. DF-17"`
-	Priority *int   `json:"priority,omitempty" jsonschema:"new priority: 1 is the highest, higher numbers come later, 0 removes the priority"`
+	Ref         string  `json:"ref" jsonschema:"the defect, e.g. DF-17"`
+	Priority    *int    `json:"priority,omitempty" jsonschema:"new priority: 1 is the highest, higher numbers come later, 0 removes the priority"`
+	Title       *string `json:"title,omitempty" jsonschema:"new title"`
+	Description *string `json:"description,omitempty" jsonschema:"new Markdown description, replacing the whole text; empty clears it"`
 }
 
-// UpdateDefect changes a defect (owner role, FR-149).
+// UpdateDefect changes a defect (owner role, FR-149, DF-7).
 func (s *Session) UpdateDefect(ctx context.Context, in DefectChange) (*DefectDetail, error) {
 	if strings.TrimSpace(in.Ref) == "" {
 		return nil, errors.New("a defect reference is required")
 	}
-	if in.Priority == nil {
-		return nil, errors.New("nothing to change: give a priority")
+	if in.Priority == nil && in.Title == nil && in.Description == nil {
+		return nil, errors.New("nothing to change: give a title, description or priority")
 	}
 	if err := checkPriority(in.Priority); err != nil {
+		return nil, err
+	}
+	title, err := newTitle(in.Title)
+	if err != nil {
 		return nil, err
 	}
 	d, err := s.findDefect(ctx, in.Ref)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.C.UpdateDefect(ctx, s.ProductID, d.ID, client.DefectPatch{Priority: in.Priority}); err != nil {
+	patch := client.DefectPatch{Priority: in.Priority, Title: title, Description: in.Description}
+	if _, err := s.C.UpdateDefect(ctx, s.ProductID, d.ID, patch); err != nil {
 		return nil, err
 	}
 	return s.ShowDefect(ctx, d.ID)
+}
+
+// newTitle trims a changed title and refuses an empty one; nil stays nil
+// (DF-7).
+func newTitle(t *string) (*string, error) {
+	if t == nil {
+		return nil, nil
+	}
+	v := strings.TrimSpace(*t)
+	if v == "" {
+		return nil, errors.New("the title cannot be empty")
+	}
+	return &v, nil
 }
 
 // DefectLinks names what a defect is linked to, or unlinked from (FR-147).

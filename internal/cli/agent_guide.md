@@ -24,7 +24,7 @@ reads are available as tools: `get_context`, `get_requirement`,
 `get_test_case`, `campaign_status`, `list_documents`, `get_document`,
 `document_revisions` and `document_diff`. Unless the server runs with
 `--read-only`, the writes below are tools too: `set_requirement_status`,
-`set_defect_status`, `create_backlog_item`, `update_backlog_item` (e.g. a new
+`set_defect_status`, `create_backlog_item`, `update_backlog_item` (e.g. new text or a new
 parent), `set_archived`, `create_defect` and `add_comment`.
 Prefer the tools over the CLI.
 
@@ -72,9 +72,10 @@ into a sprint). An item's `active` field says whether it is.
 | `wiekko defect create --title … [--test <test identifier>] [--req FR-12] [--component <name>] [--capability <name>] [--criticality high] [--priority 2] --body-file -` | Report a bug you found; check `defect list` first. `--component` and `--capability` repeat or take comma-separated names | tester |
 | `wiekko defect link DF-17 [--req …] [--test …] [--component …] [--capability …]` / `defect unlink …` | Record what a defect affects, or remove a wrong link | tester (unlink: developer) |
 | `wiekko task create --title … --parent FR-12 [--priority 2] [--body-file -] [--dod …]` | Split a requirement into tasks | owner |
-| `wiekko req update FR-12 [--parent FR-3] [--priority 1]` / `task update MT-4 …` | Move an item below another one (`--parent ""` moves it to the top level) or change its priority | owner |
-| `wiekko defect update DF-17 --priority 1` | Change a defect's priority (1 is the highest, 0 none) | owner |
+| `wiekko req update FR-12 [--title …] [--body-file -] [--dod-file F] [--parent FR-3] [--priority 1]` / `task update MT-4 …` | Rewrite an item's title, description or definition of done (each replaces the whole text), move it below another one (`--parent ""` moves it to the top level) or change its priority | owner |
+| `wiekko defect update DF-17 [--title …] [--body-file -] [--priority 1]` | Rewrite a defect's title or description, or change its priority (1 is the highest, 0 none) | owner |
 | `go test -json ./... \| wiekko test sync [--req FR-12] [--constraint SC-30] [--capability <name>] [--pyramid-level unit] --dry-run` | Register new tests as test cases (drop `--dry-run` once the list looks right) | developer |
+| `wiekko test update <test identifier> [--title …] [--body-file -]` | Rewrite a test case's title or description | developer |
 | `wiekko test link <test identifier> --req FR-12 [--constraint SC-30] [--capability <name>]` / `test unlink …` | Record which requirement or constraints a test verifies and which capability it belongs to | developer |
 | `wiekko constraint update AC-3 --compliance met\|violated` | Record whether a constraint holds after checking it | owner |
 | `wiekko constraint create --title … [--category SC] [--compliance …]` | Add a rule the product must follow | owner |

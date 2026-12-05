@@ -35,7 +35,8 @@ func registerWriteTools(s *sdk.Server, h *handlers) {
 		})
 
 	writeTool(s, h, "update_backlog_item", "Update a task or requirement",
-		"Move a requirement or task below another item (parent), or to the top level with an empty parent, or change its priority; omitted fields stay. "+
+		"Change a requirement's or task's title, description or definition of done (each replaces the whole text), "+
+			"move it below another item (parent) or to the top level with an empty parent, or change its priority; omitted fields stay. "+
 			"A requirement's parent must be a requirement, and a move may not create a cycle. "+
 			"Requires the product owner role. Returns the updated item.",
 		true,
