@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
+	"strings"
 
 	"wiekko.net/internal/middleware"
 	"wiekko.net/internal/model"
 	"wiekko.net/internal/service"
+	"wiekko.net/internal/store"
 	"wiekko.net/web/templates"
 	productpage "wiekko.net/web/templates/pages/product"
 )
@@ -1047,6 +1049,102 @@ func (c *PageProductController) CampaignResultSetStatus(w http.ResponseWriter, r
 	}
 
 	c.writeCampaignMatrixTabOOB(w, r, user, productID, campaignID)
+}
+
+// CampaignResultFailModal renders GET .../results/{resultId}/fail-modal, the
+// step after choosing Failed: a failure needs a defect, either an existing one
+// the tester links or a new one (FR-121, DF-9).
+func (c *PageProductController) CampaignResultFailModal(w http.ResponseWriter, r *http.Request) {
+	user := middleware.UserFromContext(r.Context())
+	productID := r.PathValue("id")
+	campaignID := r.PathValue("campaignId")
+	resultID := r.PathValue("resultId")
+
+	_, role, err := c.loadProductWithRole(r, user, productID)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if !c.canExecuteTests(user, role) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	_, tc, err := c.loadResultWithTestCase(r, user, productID, campaignID, resultID)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = productpage.CampaignResultFailModal(productpage.CampaignResultFailProps{
+		ProductID:  productID,
+		CampaignID: campaignID,
+		ResultID:   resultID,
+		TestCase:   tc,
+		GroupBy:    matrixGrouping(r),
+		CSRFToken:  middleware.CSRFTokenFromContext(r.Context()),
+	}).Render(r.Context(), w)
+}
+
+// CampaignResultFailSearch renders GET .../results/{resultId}/fail-search: the
+// open defects a failure can be blamed on. Closed defects are left out, since
+// closing one is what sends its failures back to re-test (FR-123), and so are
+// archived ones. Defects already linked to the test case come first: a test
+// failing again most likely fails for a reason already on record.
+func (c *PageProductController) CampaignResultFailSearch(w http.ResponseWriter, r *http.Request) {
+	user := middleware.UserFromContext(r.Context())
+	productID := r.PathValue("id")
+	campaignID := r.PathValue("campaignId")
+	resultID := r.PathValue("resultId")
+
+	_, role, err := c.loadProductWithRole(r, user, productID)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if !c.canExecuteTests(user, role) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	result, _, err := c.loadResultWithTestCase(r, user, productID, campaignID, resultID)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+
+	query := strings.TrimSpace(strings.ToLower(r.URL.Query().Get("q")))
+	all, _ := c.backlog.ListDefects(r.Context(), user, productID, store.DefectFilter{Archived: store.ArchivedExclude})
+	linked, _, _ := c.backlog.ListLinkedDefects(r.Context(), user, productID, model.DefectLinkTargetTestCase, result.TestCaseID)
+	linkedIDs := make(map[string]bool, len(linked))
+	for _, d := range linked {
+		linkedIDs[d.ID] = true
+	}
+	closed := c.closedStatusIDs(r, user, productID, "defect")
+
+	var first, rest []productpage.FailDefectCandidate
+	for _, d := range all {
+		if closed[d.StatusID] {
+			continue
+		}
+		if query != "" && !strings.Contains(strings.ToLower(d.Title), query) && !strings.Contains(strings.ToLower(d.Identifier), query) {
+			continue
+		}
+		cand := productpage.FailDefectCandidate{Defect: d, LinkedToTestCase: linkedIDs[d.ID], Current: d.ID == result.DefectID}
+		if cand.LinkedToTestCase {
+			first = append(first, cand)
+		} else {
+			rest = append(rest, cand)
+		}
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = productpage.CampaignResultFailResults(productpage.CampaignResultFailProps{
+		ProductID:  productID,
+		CampaignID: campaignID,
+		ResultID:   resultID,
+		GroupBy:    matrixGrouping(r),
+		CSRFToken:  middleware.CSRFTokenFromContext(r.Context()),
+	}, append(first, rest...)).Render(r.Context(), w)
 }
 
 // CampaignResultDefectModal renders GET .../results/{resultId}/defect-modal.

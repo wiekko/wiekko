@@ -25,6 +25,7 @@ type TestingService struct {
 	campaigns       store.TestingCampaignStore
 	campaignResults store.CampaignResultStore
 	campaignEvents  store.CampaignResultEventStore
+	defects         store.DefectStore // a failure's defect is linked to the test case (FR-121)
 	comments        ownerPurger
 	audit           store.AuditStore
 	authz           *Authorizer
@@ -1043,12 +1044,41 @@ func (s *TestingService) SetResultStatus(ctx context.Context, user *model.User, 
 		if err := s.campaignResults.Update(ctx, result); err != nil {
 			return fmt.Errorf("update campaign result: %w", err)
 		}
+		if defectID != "" && result.DefectID == defectID {
+			if err := s.linkDefectToTestCase(ctx, defectID, result.TestCaseID, now); err != nil {
+				return err
+			}
+		}
 		return s.recordResultEvent(ctx, result, user.ID, from, now)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return result, nil
+}
+
+// linkDefectToTestCase records that the defect explaining a result affects its
+// test case (FR-121, FR-29). A defect already linked stays as it is (FR-167).
+// The test case's lock, taken after the campaign's as the test run import
+// does, keeps the test case from being deleted under the new link: target_id
+// has no foreign key.
+func (s *TestingService) linkDefectToTestCase(ctx context.Context, defectID, testCaseID, now string) error {
+	if err := lock(ctx, s.tx, lockOwner(testCaseID)); err != nil {
+		return err
+	}
+	if _, err := s.testCases.GetByID(ctx, testCaseID); err != nil {
+		return err
+	}
+	if err := s.defects.AddLink(ctx, &model.DefectLink{
+		ID:         uuid.New().String(),
+		DefectID:   defectID,
+		TargetType: model.DefectLinkTargetTestCase,
+		TargetID:   testCaseID,
+		CreatedAt:  now,
+	}); err != nil {
+		return fmt.Errorf("link defect to test case: %w", err)
+	}
+	return nil
 }
 
 // MarkResultsForRetest moves every failed result blamed on the given defect to

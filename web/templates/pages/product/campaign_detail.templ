@@ -440,7 +440,7 @@ templ campaignResultStatusOption(props CampaignResultMenuProps, status string) {
 		class={ "flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-700",
 			campaignResultOptionClass(props.Result.Status == status) }
 		if status == model.CampaignResultStatusFailed {
-			hx-get={ fmt.Sprintf("/products/%s/campaigns/%s/results/%s/defect-modal?group=%s", props.ProductID, props.CampaignID, props.Result.ID, props.GroupBy) }
+			hx-get={ fmt.Sprintf("/products/%s/campaigns/%s/results/%s/fail-modal?group=%s", props.ProductID, props.CampaignID, props.Result.ID, props.GroupBy) }
 		} else {
 			hx-post={ fmt.Sprintf("/products/%s/campaigns/%s/results/%s/status", props.ProductID, props.CampaignID, props.Result.ID) }
 			hx-vals={ fmt.Sprintf(`{"status": %q, "group": %q}`, status, props.GroupBy) }
@@ -459,6 +459,104 @@ func campaignResultOptionClass(current bool) string {
 		return "bg-gray-100 font-medium dark:bg-gray-700"
 	}
 	return ""
+}
+
+// --- Fail step: link an existing defect or create one (FR-121, DF-9) ---
+
+// CampaignResultFailProps identifies the result being failed.
+type CampaignResultFailProps struct {
+	ProductID  string
+	CampaignID string
+	ResultID   string
+	TestCase   *model.TestCase
+	GroupBy    string
+	CSRFToken  string
+}
+
+// FailDefectCandidate is an open defect a failure can be blamed on.
+type FailDefectCandidate struct {
+	Defect *model.Defect
+	// LinkedToTestCase marks a defect already recorded against this test.
+	LinkedToTestCase bool
+	// Current marks the defect the result already carries.
+	Current bool
+}
+
+templ CampaignResultFailModal(props CampaignResultFailProps) {
+	@ui.Modal("result-fail-modal", props.TestCase.Title+" failed", "md") {
+		<div class="space-y-4">
+			<p class="text-sm text-gray-600 dark:text-gray-300">
+				A failed result needs a defect that explains it. Link an open defect, or create a new one.
+			</p>
+			<div class="relative">
+				<div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400 dark:text-gray-500">
+					@ui.Icon("search", "sm")
+				</div>
+				<input
+					type="search"
+					name="q"
+					aria-label="Search open defects"
+					placeholder="Search open defects..."
+					autofocus
+					class="block w-full rounded-md border-0 py-2 pl-10 pr-3 text-gray-900 shadow-sm ring-1 ring-gray-300 ring-inset placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-500 sm:text-sm dark:bg-gray-900 dark:text-gray-100 dark:ring-gray-600 dark:placeholder:text-gray-500"
+					hx-get={ fmt.Sprintf("/products/%s/campaigns/%s/results/%s/fail-search?group=%s", props.ProductID, props.CampaignID, props.ResultID, props.GroupBy) }
+					hx-target="#fail-defect-results"
+					hx-swap="innerHTML"
+					hx-trigger="keyup changed delay:300ms, search, load"
+				/>
+			</div>
+			<div id="fail-defect-results" class="max-h-80 min-h-[6rem] overflow-y-auto">
+				@ui.LoadingSpinner("sm")
+			</div>
+			<div class="flex justify-end border-t border-gray-200 pt-4 dark:border-gray-700">
+				<button
+					type="button"
+					class="inline-flex items-center justify-center gap-2 rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-gray-300 ring-inset hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-100 dark:ring-gray-600 dark:hover:bg-gray-700"
+					hx-get={ fmt.Sprintf("/products/%s/campaigns/%s/results/%s/defect-modal?group=%s", props.ProductID, props.CampaignID, props.ResultID, props.GroupBy) }
+					hx-target="#modal"
+					hx-swap="innerHTML"
+				>
+					@ui.Icon("plus", "sm")
+					Create new defect
+				</button>
+			</div>
+		</div>
+	}
+}
+
+templ CampaignResultFailResults(props CampaignResultFailProps, candidates []FailDefectCandidate) {
+	if len(candidates) == 0 {
+		<p class="py-6 text-center text-sm text-gray-500 dark:text-gray-400">No matching open defects.</p>
+	} else {
+		<ul class="divide-y divide-gray-200 dark:divide-gray-700">
+			for _, c := range candidates {
+				<li class="flex items-center justify-between gap-4 py-3">
+					<div class="min-w-0 flex-1">
+						<p class="truncate text-sm font-medium text-gray-900 dark:text-gray-100">{ c.Defect.Title }</p>
+						<p class="text-xs text-gray-500 dark:text-gray-400">
+							{ c.Defect.Identifier } · { c.Defect.Criticality }
+							if c.Current {
+								· recorded on this result
+							} else if c.LinkedToTestCase {
+								· linked to this test case
+							}
+						</p>
+					</div>
+					<button
+						type="button"
+						class="inline-flex items-center justify-center gap-2 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 dark:focus:ring-offset-gray-900"
+						hx-post={ fmt.Sprintf("/products/%s/campaigns/%s/results/%s/status", props.ProductID, props.CampaignID, props.ResultID) }
+						hx-vals={ fmt.Sprintf(`{"status": %q, "defect_id": %q, "group": %q}`, model.CampaignResultStatusFailed, c.Defect.ID, props.GroupBy) }
+						hx-headers={ `{"X-CSRF-Token":"` + props.CSRFToken + `"}` }
+						hx-target="#modal"
+						hx-swap="innerHTML"
+					>
+						Link
+					</button>
+				</li>
+			}
+		</ul>
+	}
 }
 
 // --- Progress tab ---

@@ -310,6 +310,8 @@ func mountPages(mux *http.ServeMux, svc *service.Services, cookieSecure bool, ma
 	mux.Handle("GET /products/{id}/campaigns/{campaignId}/tabs/history", pageAuthed(http.HandlerFunc(productCtrl.CampaignHistoryTab)))
 	mux.Handle("GET /products/{id}/campaigns/{campaignId}/results/{resultId}/status-menu", pageAuthed(http.HandlerFunc(productCtrl.CampaignResultStatusMenu)))
 	mux.Handle("POST /products/{id}/campaigns/{campaignId}/results/{resultId}/status", pageAuthed(http.HandlerFunc(productCtrl.CampaignResultSetStatus)))
+	mux.Handle("GET /products/{id}/campaigns/{campaignId}/results/{resultId}/fail-modal", pageAuthed(http.HandlerFunc(productCtrl.CampaignResultFailModal)))
+	mux.Handle("GET /products/{id}/campaigns/{campaignId}/results/{resultId}/fail-search", pageAuthed(http.HandlerFunc(productCtrl.CampaignResultFailSearch)))
 	mux.Handle("GET /products/{id}/campaigns/{campaignId}/results/{resultId}/defect-modal", pageAuthed(http.HandlerFunc(productCtrl.CampaignResultDefectModal)))
 	mux.Handle("POST /products/{id}/campaigns/{campaignId}/results/{resultId}/defect", pageAuthed(http.HandlerFunc(productCtrl.CampaignResultFailWithDefect)))
 

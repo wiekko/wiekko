@@ -61,7 +61,8 @@ owners click a cell to set its result:
 A small amber dot on a cell marks a result whose status has changed more than once in this campaign.
 
 Marking a result as **failed** always requires a defect that explains it: link an existing one, or create
-one on the spot. The defect is linked to the test case automatically.
+one on the spot. The search offers open defects only, those already linked to the test case first. The
+defect is linked to the test case automatically, also when a result is failed through the REST API.
 
 Automated tests record their results from CI instead; see [CI integration](../cli/ci-integration.md).
 

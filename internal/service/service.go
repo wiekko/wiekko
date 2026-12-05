@@ -79,6 +79,7 @@ func NewWithMail(st *store.Store, provider auth.Provider, cfg *config.Config, bl
 		campaigns:       st.TestingCampaign,
 		campaignResults: st.CampaignResult,
 		campaignEvents:  st.CampaignEvent,
+		defects:         st.Defect,
 		comments:        discussionSvc,
 		audit:           st.Audit,
 		authz:           authz,

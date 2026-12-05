@@ -895,9 +895,17 @@ func TestSetResultStatus(t *testing.T) {
 		}
 	})
 
-	t.Run("failing with a defect records it", func(t *testing.T) {
+	t.Run("failing with a defect records it and links it to the test case", func(t *testing.T) {
 		var updated *model.CampaignResult
-		svc := newTestingService(nil, activeCampaign(), pendingResult(&updated), nil, testerRoles())
+		var links []*model.DefectLink
+		svc := newTestingService(&testutil.MockTestCaseStore{
+			GetByIDFunc: func(_ context.Context, id string) (*model.TestCase, error) {
+				return testutil.MakeTestCase(func(tc *model.TestCase) { tc.ID = id }), nil
+			},
+		}, activeCampaign(), pendingResult(&updated), nil, testerRoles())
+		svc.defects = &testutil.MockDefectStore{
+			AddLinkFunc: func(_ context.Context, l *model.DefectLink) error { links = append(links, l); return nil },
+		}
 
 		result, err := svc.SetResultStatus(context.Background(), testutil.MakeUser(),
 			"product-001", "campaign-001", "cr-001", model.CampaignResultStatusFailed, "defect-001")
@@ -906,6 +914,10 @@ func TestSetResultStatus(t *testing.T) {
 		}
 		if result.DefectID != "defect-001" {
 			t.Fatalf("DefectID = %q, want defect-001", result.DefectID)
+		}
+		if len(links) != 1 || links[0].DefectID != "defect-001" ||
+			links[0].TargetType != model.DefectLinkTargetTestCase || links[0].TargetID != result.TestCaseID {
+			t.Fatalf("links = %+v, want defect-001 linked to test case %q", links, result.TestCaseID)
 		}
 	})
 
