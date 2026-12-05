@@ -96,18 +96,10 @@ func (s *Session) SyncTestCases(ctx context.Context, in TestSync) (*SyncResult, 
 		base.ComponentID = c.ID
 	}
 	if in.PyramidLevel != "" {
-		levels, err := s.pyramidLevels(ctx)
-		if err != nil {
+		var err error
+		if base.PyramidLevelID, err = s.pyramidLevelID(ctx, in.PyramidLevel); err != nil {
 			return nil, err
 		}
-		l, err := match("pyramid level", in.PyramidLevel, levels,
-			func(l client.PyramidLevel) string { return l.ID },
-			func(l client.PyramidLevel) string { return l.Name },
-			func(l client.PyramidLevel) bool { return strings.EqualFold(l.Name, strings.TrimSpace(in.PyramidLevel)) })
-		if err != nil {
-			return nil, err
-		}
-		base.PyramidLevelID = l.ID
 	}
 	reqID := ""
 	if in.Requirement != "" {

@@ -352,7 +352,8 @@ func testGroup() *command {
 			return a.emit(d, func(w io.Writer, _ output.Format) error { return render.TestCase(w, d) })
 		},
 	}
-	return &command{name: "test", summary: "test cases", subs: []*command{list, show, testSyncCommand(), testUpdateCommand(), testLinkCommand(false), testLinkCommand(true)}}
+	return &command{name: "test", summary: "test cases", subs: []*command{list, show, testCreateCommand(), testSyncCommand(), testUpdateCommand(),
+		testLinkCommand(false), testLinkCommand(true), testDeleteCommand()}}
 }
 
 func campaignGroup() *command {
@@ -372,7 +373,10 @@ func campaignGroup() *command {
 			return a.emit(v, func(w io.Writer, _ output.Format) error { return render.Campaign(w, v) })
 		},
 	}
-	return &command{name: "campaign", summary: "testing campaigns", subs: []*command{status}}
+	return &command{name: "campaign", summary: "testing campaigns", subs: []*command{status,
+		campaignListCommand(), campaignShowCommand(), campaignCreateCommand(), campaignUpdateCommand(),
+		campaignScopeCommand(false), campaignScopeCommand(true), campaignActivateCommand(),
+		campaignResultCommand(), campaignCloseCommand(), campaignDeleteCommand()}}
 }
 
 // usageIfInput marks errors caused by bad filter values (unknown status,

@@ -278,6 +278,7 @@ func registerReadTools(s *sdk.Server, h *handlers) {
 			return v, func(w io.Writer) error { return render.Campaign(w, v) }, err
 		})
 	registerDocumentReadTools(s, h)
+	registerCampaignReadTools(s, h)
 }
 
 // toolError turns an operation error into a message the model can act on.

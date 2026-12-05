@@ -454,6 +454,44 @@ func Campaign(w io.Writer, v *ops.CampaignStatusView) error {
 	return d.write(w)
 }
 
+// Campaigns renders the campaign list (DF-8).
+func Campaigns(w io.Writer, f output.Format, items []ops.CampaignView) error {
+	rows := make([][]string, 0, len(items))
+	for _, c := range items {
+		rows = append(rows, []string{c.Name, c.Status, c.Verdict, strconv.Itoa(c.Total),
+			dash(strings.Trim(date(c.StartsAt)+" – "+date(c.EndsAt), " –")), ops.ShortID(c.ID)})
+	}
+	return table(w, f, "No testing campaigns.", []string{"Name", "Status", "Verdict", "Results", "Planned", "ID"}, rows)
+}
+
+// CampaignDetail renders a campaign with every result (DF-8).
+func CampaignDetail(w io.Writer, c *ops.CampaignDetail) error {
+	var d doc
+	d.h(1, "Campaign: "+c.Name)
+	campaignKV(&d, &c.CampaignView)
+	d.kv("ID", c.ID)
+	d.gap()
+	d.section(2, "Description", c.Description)
+	d.h(2, "Results")
+	rows := make([][]string, 0, len(c.Results))
+	for _, r := range c.Results {
+		title, short := "", ""
+		if r.TestCase != nil {
+			title, short = r.TestCase.Title, r.TestCase.Identifier
+		}
+		defect := ""
+		if r.DefectID != "" {
+			defect = r.Defect
+			if defect == "" { // the token may not read defects
+				defect = ops.ShortID(r.DefectID)
+			}
+		}
+		rows = append(rows, []string{dash(short), title, dash(r.TestIdentifier), dash(r.Environment), r.Status, dash(defect)})
+	}
+	d.table([]string{"Test case", "Title", "Test identifier", "Environment", "Result", "Defect"}, rows)
+	return d.write(w)
+}
+
 func campaignKV(d *doc, c *ops.CampaignView) {
 	d.kv("Status", c.Status)
 	d.kv("Verdict", c.Verdict)

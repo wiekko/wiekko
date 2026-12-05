@@ -457,9 +457,9 @@ func testUpdateCommand() *command {
 
 func testLinkCommand(unlink bool) *command {
 	var in ops.TestCaseLinks
-	verb, summary := "link", "link a test case to a requirement, constraints, capability or component (developer role)"
+	verb, summary := "link", "link a test case to a requirement, constraints, capability, component or environments (developer role)"
 	if unlink {
-		verb, summary = "unlink", "remove a test case's link to a requirement, constraints, capability or component (developer role)"
+		verb, summary = "unlink", "remove a test case's link to a requirement, constraints, capability, component or environments (developer role)"
 	}
 	name := "test " + verb
 	return &command{
@@ -471,13 +471,14 @@ func testLinkCommand(unlink bool) *command {
 			fs.Var((*listFlag)(&in.Constraints), "constraint", "constraint the test verifies, e.g. SC-30 (repeatable or comma-separated)")
 			fs.StringVar(&in.Capability, "capability", "", "capability name or ID")
 			fs.StringVar(&in.Component, "component", "", "component name or ID")
+			fs.Var((*listFlag)(&in.Environments), "env", "runtime environment the test runs in (repeatable or comma-separated)")
 		},
 		run: func(ctx context.Context, a *app, args []string) error {
 			if len(args) != 1 {
-				return usageErr(fmt.Errorf("usage: wiekko %s <test> [--req FR-12] [--constraint SC-30] [--capability …] [--component …]", name))
+				return usageErr(fmt.Errorf("usage: wiekko %s <test> [--req FR-12] [--constraint SC-30] [--capability …] [--component …] [--env …]", name))
 			}
-			if in.Requirement == "" && len(in.Constraints) == 0 && in.Capability == "" && in.Component == "" {
-				return usageErr(errors.New("give --req, --constraint, --capability or --component"))
+			if in.Requirement == "" && len(in.Constraints) == 0 && in.Capability == "" && in.Component == "" && len(in.Environments) == 0 {
+				return usageErr(errors.New("give --req, --constraint, --capability, --component or --env"))
 			}
 			in.TestCase, in.Unlink = args[0], unlink
 			s, err := a.session()

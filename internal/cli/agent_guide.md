@@ -21,11 +21,14 @@ If your client has the `wiekko` MCP server configured (`.mcp.json`), the same
 reads are available as tools: `get_context`, `get_requirement`,
 `list_requirements`, `get_constraint`, `list_constraints`, `get_structure`,
 `get_capability`, `list_defects`, `get_defect`, `list_test_cases`,
-`get_test_case`, `campaign_status`, `list_documents`, `get_document`,
-`document_revisions` and `document_diff`. Unless the server runs with
+`get_test_case`, `campaign_status`, `list_campaigns`, `get_campaign`,
+`list_documents`, `get_document`, `document_revisions` and `document_diff`. Unless the server runs with
 `--read-only`, the writes below are tools too: `set_requirement_status`,
 `set_defect_status`, `create_backlog_item`, `update_backlog_item` (e.g. new text or a new
-parent), `set_archived`, `create_defect` and `add_comment`.
+parent), `set_archived`, `create_defect`, `add_comment`, `create_test_case`,
+`update_test_case`, `create_campaign`, `update_campaign`,
+`add_campaign_test_cases`, `activate_campaign`, `record_test_result` and
+`close_campaign`.
 Prefer the tools over the CLI.
 
 ### Identifiers
@@ -52,6 +55,7 @@ Prefer the tools over the CLI.
 | `wiekko defect list [--open] [--criticality high]` / `defect show <DF-17>` | Known bugs |
 | `wiekko test list [--automatic]` / `test show <test identifier>` | Test cases and their results |
 | `wiekko campaign status` | Active testing campaign: verdict and failing tests |
+| `wiekko campaign list` / `campaign show [name]` | All campaigns; one campaign (default: the active one) with every result |
 | `wiekko export [--tasks] [--documents DIR]` | The whole specification as one Markdown document; with `--documents`, each current document's content as a file |
 | `wiekko api [METHOD] <path>` | Raw REST call for anything else (`{product}` is replaced) |
 
@@ -76,6 +80,10 @@ into a sprint). An item's `active` field says whether it is.
 | `wiekko defect update DF-17 [--title …] [--body-file -] [--priority 1]` | Rewrite a defect's title or description, or change its priority (1 is the highest, 0 none) | owner |
 | `go test -json ./... \| wiekko test sync [--req FR-12] [--constraint SC-30] [--capability <name>] [--pyramid-level unit] --dry-run` | Register new tests as test cases (drop `--dry-run` once the list looks right) | developer |
 | `wiekko test update <test identifier> [--title …] [--body-file -]` | Rewrite a test case's title or description | developer |
+| `wiekko test create --title … [--body-file -] [--req FR-12] [--constraint SC-30] [--capability <name>] [--env "iOS 17"]` | Write a manual test case (`--automatic --test-id …` for an automatic one); `--env` repeats or takes comma-separated names | developer |
+| `wiekko campaign result <test> passed\|failed\|blocked\|skipped\|retest [--env …] [--defect DF-17] [--campaign <name>]` | Record a result in the active campaign; `failed` needs the defect it shows | tester |
+| `wiekko campaign create --name … --test <test>,<test> [--starts 2026-12-01] [--ends …] [--body-file -]` / `campaign update <name> …` | Plan a campaign (a draft) and change it | owner |
+| `wiekko campaign add <name> --test …` / `campaign remove …` / `campaign activate <name>` / `campaign close [<name>] [--force]` | Change a draft's test cases; start it; close it, freezing its results (`--force` with results still open) | owner |
 | `wiekko test link <test identifier> --req FR-12 [--constraint SC-30] [--capability <name>]` / `test unlink …` | Record which requirement or constraints a test verifies and which capability it belongs to | developer |
 | `wiekko constraint update AC-3 --compliance met\|violated` | Record whether a constraint holds after checking it | owner |
 | `wiekko constraint create --title … [--category SC] [--compliance …]` | Add a rule the product must follow | owner |
@@ -87,7 +95,8 @@ into a sprint). An item's `active` field says whether it is.
 
 `req delete FR-12` (`--children keep|delete`, default keep: children move to the
 item's parent), `task delete`, `defect delete`, `component delete`,
-`capability delete` and `doc delete` exist too (owner role) and need `--yes`;
+`capability delete`, `doc delete`, `campaign delete` (owner role) and
+`test delete` (developer role) exist too and need `--yes`;
 the MCP server has no delete tools. Never delete unless the user asked for
 exactly that.
 

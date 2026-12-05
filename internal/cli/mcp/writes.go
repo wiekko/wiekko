@@ -94,6 +94,7 @@ func registerWriteTools(s *sdk.Server, h *handlers) {
 
 	registerStructureWriteTools(s, h)
 	registerDocumentWriteTools(s, h)
+	registerCampaignWriteTools(s, h)
 }
 
 // registerStructureWriteTools offers the structure, constraint and link

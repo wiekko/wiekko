@@ -151,6 +151,9 @@ type CoverageRef struct {
 
 // ResultView is one campaign result.
 type ResultView struct {
+	// ID is the result's own ID, set where results are listed for
+	// recording (campaign show, DF-8).
+	ID             string `json:"id,omitempty"`
 	Campaign       string `json:"campaign"`
 	CampaignStatus string `json:"campaign_status"`
 	TestCase       *Ref   `json:"test_case,omitempty"`

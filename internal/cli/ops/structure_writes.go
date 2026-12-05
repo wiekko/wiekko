@@ -275,6 +275,9 @@ type TestCaseLinks struct {
 	Constraints []string `json:"constraints,omitempty" jsonschema:"constraints the test case verifies, e.g. SC-30"`
 	Capability  string   `json:"capability,omitempty" jsonschema:"capability (name or ID) the test case belongs to; replaces its current one"`
 	Component   string   `json:"component,omitempty" jsonschema:"component (name or ID) the test case belongs to; replaces its current one"`
+	// Environments are the runtime environments the test case runs in
+	// (DF-8); a campaign gets one result per environment.
+	Environments []string `json:"environments,omitempty" jsonschema:"runtime environments (name or ID) the test case runs in"`
 	// Unlink removes the named links instead; set by the unlink tool and
 	// command. A capability or component is only cleared if it is the
 	// test case's current one.
@@ -284,8 +287,8 @@ type TestCaseLinks struct {
 // LinkTestCase links (or unlinks) a test case (developer role; FR-21,
 // FR-22, FR-150).
 func (s *Session) LinkTestCase(ctx context.Context, in TestCaseLinks) (*TestCaseDetail, error) {
-	if in.Requirement == "" && len(in.Constraints) == 0 && in.Capability == "" && in.Component == "" {
-		return nil, errors.New("name a requirement, constraint, capability or component")
+	if in.Requirement == "" && len(in.Constraints) == 0 && in.Capability == "" && in.Component == "" && len(in.Environments) == 0 {
+		return nil, errors.New("name a requirement, constraint, capability, component or environment")
 	}
 	tc, err := s.findTestCase(ctx, in.TestCase)
 	if err != nil {
@@ -299,13 +302,13 @@ func (s *Session) LinkTestCase(ctx context.Context, in TestCaseLinks) (*TestCase
 		}
 		reqID = r.ID
 	}
-	constraintIDs := make([]string, 0, len(in.Constraints))
-	for _, ref := range in.Constraints {
-		con, err := s.constraint(ctx, ref)
-		if err != nil {
-			return nil, err
-		}
-		constraintIDs = append(constraintIDs, con.ID)
+	constraintIDs, err := s.constraintIDs(ctx, in.Constraints)
+	if err != nil {
+		return nil, err
+	}
+	envIDs, err := s.environmentIDs(ctx, in.Environments)
+	if err != nil {
+		return nil, err
 	}
 	var patch client.TestCasePatch
 	if in.Capability != "" {
@@ -350,6 +353,16 @@ func (s *Session) LinkTestCase(ctx context.Context, in TestCaseLinks) (*TestCase
 			err = s.C.UnlinkTestCaseConstraint(ctx, s.ProductID, tc.ID, id)
 		} else {
 			err = s.C.LinkTestCaseConstraint(ctx, s.ProductID, tc.ID, id)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	for _, id := range envIDs {
+		if in.Unlink {
+			err = s.C.RemoveTestCaseEnvironment(ctx, s.ProductID, tc.ID, id)
+		} else {
+			err = s.C.AddTestCaseEnvironment(ctx, s.ProductID, tc.ID, id)
 		}
 		if err != nil {
 			return nil, err

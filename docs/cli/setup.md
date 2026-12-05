@@ -158,8 +158,8 @@ loopback address), so a token never crosses the network unencrypted. `--allow-ht
 | `component` | Product structure: `list`, `create`, `update`, `delete` |
 | `capability` | `list`, `show`, `create`, `update`, `delete`, and `link`/`unlink` requirements and constraints |
 | `defect` | `list`, `show`, `status`, `create`, `update` (`--title`, `--body`, `--priority`), `link`/`unlink`, `archive`/`unarchive`, `delete` |
-| `test` | Test cases: `list`, `show`, `sync`, `update` (`--title`, `--body`), and `link`/`unlink` them to a requirement, capability or component |
-| `campaign` | `status` of the active testing campaign |
+| `test` | Test cases: `list`, `show`, `create` (manual by default), `sync`, `update` (`--title`, `--body`), `delete`, and `link`/`unlink` them to a requirement, constraints, capability, component or runtime environments (`--env`) |
+| `campaign` | Testing campaigns: `status` of the active one, `list`, `show`, `create`, `update`, `add`/`remove` test cases, `activate`, `result` (record a test result), `close`, `delete` |
 | `comment` | `add` a comment to any commentable item |
 | `utest` | Record test results from CI, see [CI integration](ci-integration.md) |
 | `export` | The product's specification as Markdown, see [below](#exporting-the-specification) |
