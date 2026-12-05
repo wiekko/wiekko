@@ -36,25 +36,33 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		os.Exit(healthcheck(os.Args[2:]))
 	}
+	os.Exit(run())
+}
+
+// run starts the server and returns the process exit code. It never calls
+// os.Exit itself: every way out, a failure included, has to pass the deferred
+// cleanup, above all closing the database, which checkpoints and removes
+// SQLite's WAL and shared-memory files (DF-11).
+func run() int {
 
 	// Load configuration (defaults → env → flags).
 	cfg, err := config.Load(os.Args[1:])
 	if err != nil {
 		slog.Error("failed to load config", "err", err)
-		os.Exit(1)
+		return 1
 	}
 
 	// Set up structured logging.
 	level, err := logging.ParseLevel(cfg.LogLevel)
 	if err != nil {
 		slog.Error("invalid log level", "level", cfg.LogLevel, "err", err)
-		os.Exit(1)
+		return 1
 	}
 
 	logCloser, err := logging.Setup(level, cfg.LogFile)
 	if err != nil {
 		slog.Error("failed to set up logging", "err", err)
-		os.Exit(1)
+		return 1
 	}
 	defer func(logCloser io.Closer) {
 		err := logCloser.Close()
@@ -67,7 +75,7 @@ func main() {
 	db, err := database.Open(cfg)
 	if err != nil {
 		slog.Error("failed to open database", "driver", cfg.DBDriver, "err", err)
-		os.Exit(1)
+		return 1
 	}
 	defer func(db *sql.DB) {
 		err := db.Close()
@@ -79,7 +87,7 @@ func main() {
 	// Run database migrations.
 	if err := database.Migrate(db, cfg.DBDriver, slog.Default()); err != nil {
 		slog.Error("failed to run migrations", "err", err)
-		os.Exit(1)
+		return 1
 	}
 	slog.Info("database ready", "driver", cfg.DBDriver)
 
@@ -87,14 +95,14 @@ func main() {
 	keys, err := crypto.NewKeyRing(cfg.EncryptionKey)
 	if err != nil {
 		slog.Error("failed to initialize encryption", "err", err)
-		os.Exit(1)
+		return 1
 	}
 
 	// Initialize attachment storage.
 	blobs, err := storage.NewFS(cfg.UploadDir, cfg.MaxUploadBytes)
 	if err != nil {
 		slog.Error("failed to initialize attachment storage", "err", err)
-		os.Exit(1)
+		return 1
 	}
 	slog.Info("attachment storage ready", "dir", blobs.Root, "max_bytes", cfg.MaxUploadBytes)
 
@@ -102,7 +110,7 @@ func main() {
 	dialect, err := store.ParseDialect(cfg.DBDriver)
 	if err != nil {
 		slog.Error("failed to select store dialect", "err", err)
-		os.Exit(1)
+		return 1
 	}
 	st := store.New(db, dialect, keys)
 	provider := builtin.New(st.User, cfg.PBKDF2Iterations)
@@ -112,7 +120,7 @@ func main() {
 	sender, err := mail.New(cfg.Mail)
 	if err != nil {
 		slog.Error("failed to set up mail", "err", err)
-		os.Exit(1)
+		return 1
 	}
 	if sender != nil {
 		slog.Info("mail enabled", "transport", sender.Name(), "max_per_hour", cfg.Mail.MaxPerHour)
@@ -129,7 +137,7 @@ func main() {
 	admin, err := bootstrapAdmin(st, provider, cfg.InitialAdminUser, cfg.InitialAdminPass)
 	if err != nil {
 		slog.Error("failed to bootstrap admin", "err", err)
-		os.Exit(1)
+		return 1
 	}
 
 	// Populate demo data, but only in dev mode and only into a database that
@@ -138,22 +146,8 @@ func main() {
 		seedDevData(svc, st, provider, admin)
 	}
 
-	// Set up signal-based context for graceful shutdown.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	// Start the cleanup of expired sessions and reset links.
-	go cleanup(ctx, st)
-
-	// Deliver queued emails (password resets) in the background; on shutdown
-	// it sends what is still queued, for a few seconds at most.
-	mailDone := make(chan struct{})
-	go func() {
-		defer close(mailDone)
-		svc.Mail.Run(ctx)
-	}()
-
-	// Build the handler and start the server.
+	// Build the handler before any background work starts, so that failing
+	// here leaves nothing running against the database.
 	handler, err := router.New(svc, router.Options{
 		CookieSecure:   cfg.CookieSecure,
 		DevMode:        cfg.DevMode,
@@ -164,16 +158,41 @@ func main() {
 	})
 	if err != nil {
 		slog.Error("failed to set up the HTTP handler", "err", err)
-		os.Exit(1)
+		return 1
 	}
-	if err := server.Run(ctx, cfg, handler); err != nil {
-		slog.Error("server error", "err", err)
-		os.Exit(1)
-	}
+
+	// Set up signal-based context for graceful shutdown.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// Start the cleanup of expired sessions and reset links.
+	cleanupDone := make(chan struct{})
+	go func() {
+		defer close(cleanupDone)
+		cleanup(ctx, st)
+	}()
+
+	// Deliver queued emails (password resets) in the background; on shutdown
+	// it sends what is still queued, for a few seconds at most.
+	mailDone := make(chan struct{})
+	go func() {
+		defer close(mailDone)
+		svc.Mail.Run(ctx)
+	}()
+
+	err = server.Run(ctx, cfg, handler)
+	// Stop the background work before the deferred db.Close, also when the
+	// server failed: nothing may still be using the database when it closes.
 	stop()
 	<-mailDone
+	<-cleanupDone
+	if err != nil {
+		slog.Error("server error", "err", err)
+		return 1
+	}
 
 	slog.Info("server stopped")
+	return 0
 }
 
 // bootstrapAdmin creates the initial admin account when the database holds no
