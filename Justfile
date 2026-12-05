@@ -41,10 +41,16 @@ copy-assets:
     cp {{ STATIC }}/js/* {{ DIST }}/js/
     cp {{ STATIC }}/img/* {{ DIST }}/img/
 
+# Watches templates and CSS while the server runs; the watchers stop with the
+# server, also when it fails to start (DF-10). templ is installed into
+# build/tools first so that the watcher is the process the trap stops: killing
+# `go run` would leave the templ it started running.
 dev:
-    {{ TEMPL }} generate --watch &
-    {{ TAILWIND }} -i {{ STATIC }}/css/input.css -o {{ DIST }}/css/styles.css --watch &
-    go run ./cmd/wiekkod
+    GOBIN="$PWD/build/tools" go install github.com/a-h/templ/cmd/templ@{{ TEMPL_VERSION }}
+    build/tools/templ generate --watch & templ=$!; \
+        {{ TAILWIND }} -i {{ STATIC }}/css/input.css -o {{ DIST }}/css/styles.css --watch & tailwind=$!; \
+        trap 'kill $templ $tailwind 2>/dev/null' EXIT; trap 'exit 130' INT TERM; \
+        go run ./cmd/wiekkod
 
 generate:
     {{ TEMPL }} generate
