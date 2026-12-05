@@ -13,14 +13,48 @@ import (
 // BoardSurface renders a board body — columns, cards and the stranded list —
 // without page chrome, so the product board, the defects board and the sprint
 // detail's board tab all share one implementation.
+//
+// On tall screens it is a flex column that takes the height its page leaves
+// (UR-174): the board scrolls inside its own box, both ways, and the column
+// headers stick to the top of that box. Pages put it in a
+// TableViewPageClass root (or, in a tab panel, BoardPanelClass), so the
+// breadcrumb and page header stay in view as well.
 templ BoardSurface(props templates.BoardSurfaceProps) {
-	if props.Split {
-		@boardSplitTabs(props)
-	} else {
-		@boardSingle(props)
-	}
-	@boardStranded(props)
+	<div class={ BoardSurfaceClass }>
+		if props.Split {
+			@boardSplitTabs(props)
+		} else {
+			@boardSingle(props)
+		}
+		@boardStranded(props)
+	</div>
 }
+
+// BoardSurfaceClass is the root of a BoardSurface. It fills the rest of a
+// flex column page (flex-1), or a block parent of bounded height (h-full).
+const BoardSurfaceClass = "space-y-6 tall:flex tall:h-full tall:min-h-0 tall:flex-1 tall:flex-col"
+
+// BoardPanelClass bounds a tab panel holding a BoardSurface on a
+// TableViewPageClass page. It sizes the panel without making it a flex
+// container, so the tab script's "hidden" still hides it.
+const BoardPanelClass = "tall:min-h-0 tall:flex-1"
+
+// boardScrollClass is the scroll box of one board. It takes what is left
+// under the tabs and above the stranded list, but not less than a column
+// header and a few cards: where the page header takes most of the height
+// (a phone) the page scrolls again rather than squeezing the board. In the
+// split view it sits in a tab panel, which is no flex container, hence h-full.
+const boardScrollClass = "overflow-auto tall:h-full tall:min-h-72 tall:flex-1"
+
+// boardTabPanelClass sizes a panel of the split view like a scroll box, with
+// the same floor. It never sets display, so "hidden" still hides it.
+const boardTabPanelClass = "tall:min-h-72 tall:flex-1"
+
+// boardColumnsClass is the row of columns. It is at least as tall as the
+// scroll box, so short columns still reach down as drop targets, and every
+// column is as tall as the longest, which keeps their sticky headers in
+// view all the way down.
+const boardColumnsClass = "flex min-h-full gap-4 pb-2"
 
 // BoardLegend explains the card colours. Pages place it themselves, since it
 // belongs next to the page title rather than above the columns.
@@ -39,8 +73,8 @@ templ BoardLegend() {
 }
 
 templ boardSingle(props templates.BoardSurfaceProps) {
-	<div data-board class="overflow-x-auto">
-		<div class="flex gap-4 pb-2">
+	<div data-board class={ boardScrollClass }>
+		<div class={ boardColumnsClass }>
 			for _, col := range props.Columns {
 				@BoardColumnView(props.ProductID, col, props.CanMove, boardGroup(props.GroupPrefix, "shared"))
 			}
@@ -49,7 +83,7 @@ templ boardSingle(props templates.BoardSurfaceProps) {
 }
 
 templ boardSplitTabs(props templates.BoardSurfaceProps) {
-	<div id="board-tabs" class="space-y-4">
+	<div id="board-tabs" class="space-y-4 tall:flex tall:min-h-0 tall:flex-1 tall:flex-col">
 		<div class="border-b border-gray-200 dark:border-gray-700">
 			<nav class="-mb-px flex space-x-8" aria-label="Tabs">
 				<button type="button" data-board-tab="req" onclick="switchBoardTab(this)" class="board-tab-btn whitespace-nowrap border-b-2 border-indigo-500 px-1 py-3 text-sm font-medium text-indigo-600 dark:border-indigo-400 dark:text-indigo-400" aria-current="page">
@@ -60,18 +94,18 @@ templ boardSplitTabs(props templates.BoardSurfaceProps) {
 				</button>
 			</nav>
 		</div>
-		<div data-board-panel="req">
-			<div data-board class="overflow-x-auto">
-				<div class="flex gap-4 pb-2">
+		<div data-board-panel="req" class={ boardTabPanelClass }>
+			<div data-board class={ boardScrollClass }>
+				<div class={ boardColumnsClass }>
 					for _, col := range props.ReqColumns {
 						@BoardColumnView(props.ProductID, col, props.CanMove, boardGroup(props.GroupPrefix, "req"))
 					}
 				</div>
 			</div>
 		</div>
-		<div data-board-panel="def" class="hidden">
-			<div data-board class="overflow-x-auto">
-				<div class="flex gap-4 pb-2">
+		<div data-board-panel="def" class={ "hidden", boardTabPanelClass }>
+			<div data-board class={ boardScrollClass }>
+				<div class={ boardColumnsClass }>
 					for _, col := range props.DefColumns {
 						@BoardColumnView(props.ProductID, col, props.CanMove, boardGroup(props.GroupPrefix, "def"))
 					}
@@ -113,7 +147,9 @@ templ boardTabScript() {
 // is how the read-only view is enforced client-side.
 templ BoardColumnView(productID string, col templates.BoardColumn, canMove bool, group string) {
 	<div class="flex w-72 shrink-0 flex-col rounded-lg bg-gray-100 dark:bg-gray-800">
-		<div class="flex items-center justify-between border-b border-gray-200 px-3 py-2 dark:border-gray-700">
+		// The header sticks to the top of the board's scroll box (UR-174), so
+		// it needs the column's background and corners of its own.
+		<div class="sticky top-0 z-10 flex items-center justify-between rounded-t-lg border-b border-gray-200 bg-gray-100 px-3 py-2 dark:border-gray-700 dark:bg-gray-800">
 			<div class="flex items-center gap-2">
 				<h2 class="text-sm font-semibold text-gray-700 dark:text-gray-200">{ col.Name }</h2>
 				if col.IsClosed {

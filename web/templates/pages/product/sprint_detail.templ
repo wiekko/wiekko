@@ -37,7 +37,7 @@ templ SprintDetailPage(props SprintDetailProps) {
 		ProductName:   props.Product.Name,
 		WorkflowMode:  props.Product.WorkflowMode,
 	}) {
-		<div class="space-y-6">
+		<div class={ patterns.TableViewPageClass }>
 			@patterns.DetailPageHeader(
 				[]templates.BreadcrumbItem{
 					{Label: "Dashboard", Href: "/"},
@@ -55,7 +55,7 @@ templ SprintDetailPage(props SprintDetailProps) {
 				@sprintLifecycleActions(props)
 			}
 			@ui.TabGroup(sprintDetailTabs(props.Product.ID, props.Sprint.ID))
-			@ui.TabPanel("board") {
+			@ui.TabPanelSized("board", patterns.BoardPanelClass) {
 				@patterns.BoardSurface(props.Board)
 			}
 			@ui.TabPanelHidden("planning") {

@@ -49,6 +49,16 @@ templ TabPanel(id string) {
 	</div>
 }
 
+// TabPanelSized renders a visible tab panel with extra classes, for a panel
+// that takes part in its page's layout, such as a board that scrolls in its
+// own box (UR-174). The classes must not set display: switching tabs hides
+// a panel with "hidden".
+templ TabPanelSized(id string, class string) {
+	<div id={ "tab-panel-" + id } class={ "tab-panel py-4", class }>
+		{ children... }
+	</div>
+}
+
 // TabPanelHidden renders a hidden tab panel (for inactive tabs on initial load).
 templ TabPanelHidden(id string) {
 	<div id={ "tab-panel-" + id } class="tab-panel hidden py-4">
