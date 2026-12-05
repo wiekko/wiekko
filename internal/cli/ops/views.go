@@ -106,6 +106,7 @@ type DefectDetail struct {
 	Description string        `json:"description"`
 	Milestone   string        `json:"milestone,omitempty"`
 	Sprint      string        `json:"sprint,omitempty"`
+	Estimation  string        `json:"estimation,omitempty"`
 	Links       []LinkView    `json:"links"`
 	Assignees   []string      `json:"assignees"`
 	Comments    []CommentView `json:"comments"`

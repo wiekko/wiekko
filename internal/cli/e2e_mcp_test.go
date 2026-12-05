@@ -124,7 +124,7 @@ var writeTools = []string{"add_comment", "create_backlog_item", "update_backlog_
 	"link_test_case", "unlink_test_case", "create_constraint", "update_constraint", "sync_test_cases",
 	"create_document", "update_document", "link_document", "unlink_document", "restore_document", "set_archived",
 	"create_test_case", "update_test_case", "create_campaign", "update_campaign", "add_campaign_test_cases",
-	"activate_campaign", "record_test_result", "close_campaign"}
+	"activate_campaign", "record_test_result", "close_campaign", "update_defect"}
 
 func contains(list []string, v string) bool {
 	for _, x := range list {

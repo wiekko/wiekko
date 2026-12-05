@@ -304,18 +304,31 @@ func checkPriority(p *int) error {
 // DefectChange changes a defect; nil fields stay as they are.
 type DefectChange struct {
 	Ref         string  `json:"ref" jsonschema:"the defect, e.g. DF-17"`
-	Priority    *int    `json:"priority,omitempty" jsonschema:"new priority: 1 is the highest, higher numbers come later, 0 removes the priority"`
 	Title       *string `json:"title,omitempty" jsonschema:"new title"`
 	Description *string `json:"description,omitempty" jsonschema:"new Markdown description, replacing the whole text; empty clears it"`
+	Criticality *string `json:"criticality,omitempty" jsonschema:"critical, high, medium or low"`
+	Priority    *int    `json:"priority,omitempty" jsonschema:"new priority: 1 is the highest, higher numbers come later, 0 removes the priority"`
+	// The planning fields (DF-12) are the CLI's: by name or ID, empty
+	// clears them. Not part of the MCP schema, like update_backlog_item's.
+	Milestone   *string `json:"-"`
+	Sprint      *string `json:"-"`
+	Environment *string `json:"-"`
+	Estimation  *string `json:"-"`
 }
 
-// UpdateDefect changes a defect (owner role, FR-149, DF-7).
+func (in DefectChange) empty() bool {
+	return in.Title == nil && in.Description == nil && in.Criticality == nil && in.Priority == nil &&
+		in.Milestone == nil && in.Sprint == nil && in.Environment == nil && in.Estimation == nil
+}
+
+// UpdateDefect changes a defect (owner role, FR-149, DF-7, DF-12). Every
+// value is checked and every name resolved before the defect is changed.
 func (s *Session) UpdateDefect(ctx context.Context, in DefectChange) (*DefectDetail, error) {
 	if strings.TrimSpace(in.Ref) == "" {
 		return nil, errors.New("a defect reference is required")
 	}
-	if in.Priority == nil && in.Title == nil && in.Description == nil {
-		return nil, errors.New("nothing to change: give a title, description or priority")
+	if in.empty() {
+		return nil, errors.New("nothing to change: give a title, description, criticality, priority, milestone, sprint, environment or estimation")
 	}
 	if err := checkPriority(in.Priority); err != nil {
 		return nil, err
@@ -324,11 +337,41 @@ func (s *Session) UpdateDefect(ctx context.Context, in DefectChange) (*DefectDet
 	if err != nil {
 		return nil, err
 	}
+	patch := client.DefectPatch{Priority: in.Priority, Title: title, Description: in.Description}
+	if in.Criticality != nil {
+		c := strings.ToLower(strings.TrimSpace(*in.Criticality))
+		if !contains(criticalities, c) {
+			return nil, fmt.Errorf("criticality must be one of %s, not %q", strings.Join(criticalities, ", "), *in.Criticality)
+		}
+		patch.Criticality = &c
+	}
+	if patch.MilestoneID, err = s.optionalID(ctx, in.Milestone, s.milestoneID); err != nil {
+		return nil, err
+	}
+	if patch.SprintID, err = s.optionalID(ctx, in.Sprint, s.sprintID); err != nil {
+		return nil, err
+	}
+	if patch.EnvironmentID, err = s.optionalID(ctx, in.Environment, func(ctx context.Context, ref string) (string, error) {
+		e, err := s.findEnvironment(ctx, ref)
+		return e.ID, err
+	}); err != nil {
+		return nil, err
+	}
+	if in.Estimation != nil {
+		p, err := s.Product(ctx)
+		if err != nil {
+			return nil, err
+		}
+		v, err := checkEstimation(p.EstimationMode, *in.Estimation)
+		if err != nil {
+			return nil, err
+		}
+		patch.Estimation = &v
+	}
 	d, err := s.findDefect(ctx, in.Ref)
 	if err != nil {
 		return nil, err
 	}
-	patch := client.DefectPatch{Priority: in.Priority, Title: title, Description: in.Description}
 	if _, err := s.C.UpdateDefect(ctx, s.ProductID, d.ID, patch); err != nil {
 		return nil, err
 	}
@@ -697,4 +740,65 @@ func (s *Session) SetArchived(ctx context.Context, in ArchiveChange) (*ArchiveRe
 		return nil, err
 	}
 	return &ArchiveResult{Defect: d}, nil
+}
+
+// optionalID resolves an optional reference: nil stays nil, an empty one
+// clears the field, anything else is resolved by find (DF-12).
+func (s *Session) optionalID(ctx context.Context, ref *string, find func(context.Context, string) (string, error)) (*string, error) {
+	if ref == nil {
+		return nil, nil
+	}
+	id := ""
+	if r := strings.TrimSpace(*ref); r != "" {
+		var err error
+		if id, err = find(ctx, r); err != nil {
+			return nil, err
+		}
+	}
+	return &id, nil
+}
+
+func (s *Session) milestoneID(ctx context.Context, ref string) (string, error) {
+	list, err := s.milestones(ctx)
+	if err != nil {
+		return "", err
+	}
+	m, err := match("milestone", ref, list, func(m client.Milestone) string { return m.ID },
+		func(m client.Milestone) string { return m.Name },
+		func(m client.Milestone) bool { return strings.EqualFold(m.Name, ref) })
+	return m.ID, err
+}
+
+var (
+	storyPoints  = []string{"1", "2", "3", "5", "8", "13", "21"}
+	tshirtSizes  = []string{"XS", "S", "M", "L", "XL", "XXL"}
+	hoursPattern = regexp.MustCompile(`^\d{1,4}:[0-5]\d$`)
+)
+
+// checkEstimation checks an estimation against the product's estimation
+// mode, with the values the web form offers; empty clears it (DF-12).
+func checkEstimation(mode, v string) (string, error) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return "", nil
+	}
+	switch mode {
+	case "story_points":
+		if contains(storyPoints, v) {
+			return v, nil
+		}
+		return "", fmt.Errorf("estimation must be story points (%s), not %q", strings.Join(storyPoints, ", "), v)
+	case "tshirt_sizes":
+		if u := strings.ToUpper(v); contains(tshirtSizes, u) {
+			return u, nil
+		}
+		return "", fmt.Errorf("estimation must be a T-shirt size (%s), not %q", strings.Join(tshirtSizes, ", "), v)
+	case "hours":
+		if hoursPattern.MatchString(v) {
+			return v, nil
+		}
+		return "", fmt.Errorf("estimation must be hours as hh:mm, e.g. 04:30, not %q", v)
+	default:
+		return "", errors.New("this product does not use estimation")
+	}
 }

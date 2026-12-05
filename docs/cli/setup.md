@@ -157,7 +157,7 @@ loopback address), so a token never crosses the network unencrypted. `--allow-ht
 | `doc` | Documents: `list`, `show`, `create`, `update`, `delete`, `link`/`unlink`, `revisions`, `diff`, `restore`, `get` |
 | `component` | Product structure: `list`, `create`, `update`, `delete` |
 | `capability` | `list`, `show`, `create`, `update`, `delete`, and `link`/`unlink` requirements and constraints |
-| `defect` | `list`, `show`, `status`, `create`, `update` (`--title`, `--body`, `--priority`), `link`/`unlink`, `archive`/`unarchive`, `delete` |
+| `defect` | `list`, `show`, `status`, `create`, `update` (`--title`, `--body`, `--criticality`, `--priority`, `--milestone`, `--sprint`, `--environment`, `--estimation`), `link`/`unlink`, `archive`/`unarchive`, `delete` |
 | `test` | Test cases: `list`, `show`, `create` (manual by default), `sync`, `update` (`--title`, `--body`), `delete`, and `link`/`unlink` them to a requirement, constraints, capability, component or runtime environments (`--env`) |
 | `campaign` | Testing campaigns: `status` of the active one, `list`, `show`, `create`, `update`, `add`/`remove` test cases, `activate`, `result` (record a test result), `close`, `delete` |
 | `comment` | `add` a comment to any commentable item |

@@ -80,7 +80,7 @@ func (s *Session) ShowDefect(ctx context.Context, ref string) (*DefectDetail, er
 	if err != nil {
 		return nil, err
 	}
-	out := &DefectDetail{DefectSummary: sums[0], Description: d.Description, Links: []LinkView{}}
+	out := &DefectDetail{DefectSummary: sums[0], Description: d.Description, Estimation: d.Estimation, Links: []LinkView{}}
 	if d.MilestoneID != "" {
 		ms, err := s.milestoneNames(ctx)
 		if err != nil {

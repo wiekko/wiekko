@@ -90,6 +90,13 @@ type DefectPatch struct {
 	// Title and Description change the defect's text (DF-7, owner role).
 	Title       *string `json:"title,omitempty"`
 	Description *string `json:"description,omitempty"`
+	// Criticality and the planning fields (DF-12, owner role); a pointer
+	// to "" clears an ID or the estimation.
+	Criticality   *string `json:"criticality,omitempty"`
+	MilestoneID   *string `json:"milestone_id,omitempty"`
+	SprintID      *string `json:"sprint_id,omitempty"`
+	EnvironmentID *string `json:"environment_id,omitempty"`
+	Estimation    *string `json:"estimation,omitempty"`
 }
 
 // UpdateDefect patches a defect. Developers may change its status.

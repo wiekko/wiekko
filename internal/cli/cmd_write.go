@@ -250,34 +250,42 @@ func defectCreateCommand() *command {
 	}
 }
 
-// defectUpdateCommand changes a defect's title, description or priority
-// (FR-149, DF-7).
+// defectUpdateCommand changes a defect's text, criticality, priority and
+// planning fields (FR-149, DF-7, DF-12).
 func defectUpdateCommand() *command {
-	var title string
+	var title, criticality, milestone, sprint, environment, estimation string
 	var priority int
 	var desc textFlags
 	var set flagsSet
 	return &command{
 		name:    "defect update",
 		args:    "<DF-17>",
-		summary: "change a defect's title, description or priority (owner role)",
+		summary: "change a defect's title, description, criticality, priority, milestone, sprint, environment or estimation (owner role)",
 		flags: func(fs *flag.FlagSet) {
 			set.bind(fs)
 			fs.StringVar(&title, "title", "", "new title")
 			desc.bind(fs, "body", "new Markdown description, replacing the whole text (empty clears it)")
+			fs.StringVar(&criticality, "criticality", "", "critical, high, medium or low")
 			fs.IntVar(&priority, "priority", 0, priorityUsage)
+			fs.StringVar(&milestone, "milestone", "", `milestone name or ID; "" clears it`)
+			fs.StringVar(&sprint, "sprint", "", `sprint name, ID or "current"; "" clears it`)
+			fs.StringVar(&environment, "environment", "", `runtime environment the defect occurs in; "" clears it`)
+			fs.StringVar(&estimation, "estimation", "", `estimate in the product's mode: story points, T-shirt size or hh:mm; "" clears it`)
 		},
 		run: func(ctx context.Context, a *app, args []string) error {
 			ref, err := oneArg("defect update", "<DF-17>", args)
 			if err != nil {
 				return err
 			}
-			in := ops.DefectChange{Ref: ref, Priority: set.optionalPriority(priority), Title: set.optional("title", title)}
+			in := ops.DefectChange{Ref: ref, Priority: set.optionalPriority(priority), Title: set.optional("title", title),
+				Criticality: set.optional("criticality", criticality), Milestone: set.optional("milestone", milestone),
+				Sprint: set.optional("sprint", sprint), Environment: set.optional("environment", environment),
+				Estimation: set.optional("estimation", estimation)}
 			if in.Description, err = set.optionalText(a, &desc, "body"); err != nil {
 				return err
 			}
-			if in.Priority == nil && in.Title == nil && in.Description == nil {
-				return usageErr(errors.New("nothing to change: give --title, --body or --priority"))
+			if !set.has("title", "body", "body-file", "criticality", "priority", "milestone", "sprint", "environment", "estimation") {
+				return usageErr(errors.New("nothing to change: give --title, --body, --criticality, --priority, --milestone, --sprint, --environment or --estimation"))
 			}
 			s, err := a.session()
 			if err != nil {

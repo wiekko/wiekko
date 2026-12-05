@@ -21,7 +21,7 @@ components and capabilities, test cases, testing campaigns and defects.
   rather than inventing scope.
 - Write tools (absent when the server runs read-only) are limited by the
   user's product role: set statuses (developer, only on items a product owner has activated), comment (developer; tester on
-  defects and test cases), report defects and record test results in a campaign (tester), create, update and link test cases and create them from a test run (developer), create tasks and requirements and change their text and parent, archive and unarchive closed items, create constraints, components
+  defects and test cases), report defects and record test results in a campaign (tester), create, update and link test cases and create them from a test run (developer), create tasks and requirements and change their text and parent, update defects, archive and unarchive closed items, create constraints, components
   and capabilities, update them and link capabilities, write, link and restore documents, plan, activate and close testing campaigns (owner). There are no tools that delete. A
   role refusal is final; tell the user instead of retrying. Only change what
   the task calls for, check `list_defects` (with archived include) before reporting a defect, and tell

@@ -55,6 +55,15 @@ func registerWriteTools(s *sdk.Server, h *handlers) {
 			return v, func(w io.Writer) error { return render.Defect(w, v) }, err
 		})
 
+	writeTool(s, h, "update_defect", "Update a defect",
+		"Change a defect's title, description (each replaces the whole text), criticality or priority (1 is the highest, 0 none); omitted fields stay. "+
+			"Status has its own tool, set_defect_status. Requires the product owner role. Returns the updated defect.",
+		true,
+		func(ctx context.Context, sess *ops.Session, in ops.DefectChange) (*ops.DefectDetail, func(io.Writer) error, error) {
+			v, err := sess.UpdateDefect(ctx, in)
+			return v, func(w io.Writer) error { return render.Defect(w, v) }, err
+		})
+
 	writeTool(s, h, "set_defect_status", "Set defect status",
 		"Move a defect to another workflow status by name, e.g. after fixing it. Requires the developer role, and the defect must be active. "+
 			"Returns the updated defect.",

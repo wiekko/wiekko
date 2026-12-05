@@ -273,6 +273,7 @@ func Defect(w io.Writer, x *ops.DefectDetail) error {
 	d.kv("Environment", x.Environment)
 	d.kv("Sprint", x.Sprint)
 	d.kv("Milestone", x.Milestone)
+	d.kv("Estimation", x.Estimation)
 	d.kv("Assignees", strings.Join(x.Assignees, ", "))
 	d.kv("ID", x.ID)
 	d.gap()
