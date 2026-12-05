@@ -6,7 +6,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wiekko</title>
-<meta name="description" content="Wiekko keeps a product's requirements, backlog, tests and defects in one place, with a web UI, a REST API and a command line client for repositories, CI and AI agents.">
+<meta name="description" content="Wiekko keeps a product's requirements, backlog, tests and defects in one place, with a web UI, a REST API and a command line client for repositories, CI and AI agents. Open source (EUPL-1.2), made in Germany.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>
   :root {
@@ -71,6 +71,13 @@
   }
   .cmd button:hover { color: var(--text); }
   section p { margin: 16px 0 0; font-size: 14px; }
+  .features { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 32px; margin: 0 0 48px; }
+  .features h2 { font-size: 15px; margin: 0 0 4px; }
+  .features p { margin: 0; font-size: 14px; }
+  .about { margin: 48px 0 0; font-size: 14px; }
+  .about h2 { font-size: 15px; margin: 0 0 4px; }
+  .about p { margin: 0; }
+  @media (max-width: 600px) { .features { grid-template-columns: 1fr; } }
   footer { margin-top: 40px; font-size: 13px; display: flex; gap: 16px; flex-wrap: wrap; }
 </style>
 </head>
@@ -95,16 +102,42 @@
     <nav>
       <a href="https://docs.wiekko.net/">Documentation</a>
       <a href="/releases/">Downloads</a>
+      <a href="https://github.com/wiekko/wiekko">GitHub</a>
     </nav>
   </header>
 
   <p class="lead">Requirements, backlog, tests and defects of a product, in one place.</p>
-  <p class="muted">Wiekko is a server with a web UI and a REST API, and a command line client that connects
-    repositories, CI pipelines and AI agents to it.</p>
+  <p class="muted">Wiekko is product management for software teams. It keeps what a product shall do
+    (requirements, constraints, specifications) together with the work on it and the proof that it works
+    (tests and defects). People use the web UI; repositories, CI pipelines and AI agents use the command
+    line client and the REST API.</p>
 
   <div class="actions">
     <a class="button primary" href="https://cloud.wiekko.net/">Sign in</a>
     <a class="button" href="https://docs.wiekko.net/">Read the documentation</a>
+  </div>
+
+  <div class="features">
+    <div>
+      <h2>Backlog and boards</h2>
+      <p class="muted">Requirements and tasks with a definition of done, on a kanban or sprint board, with
+        milestones and a roadmap.</p>
+    </div>
+    <div>
+      <h2>Tests and defects</h2>
+      <p class="muted">Test cases filled from your CI runs, testing campaigns across environments, and defects
+        linked to what they affect.</p>
+    </div>
+    <div>
+      <h2>Traceability</h2>
+      <p class="muted">Requirements, constraints, documents and tests are linked to the components and
+        capabilities they concern, so gaps show.</p>
+    </div>
+    <div>
+      <h2>Ready for AI agents</h2>
+      <p class="muted">The CLI and its MCP server give coding agents the specification and backlog they work
+        from, and let them report back.</p>
+    </div>
   </div>
 
   <section>
@@ -117,6 +150,13 @@
       <code>WIEKKO_VERSION</code>, e.g. <code>v1.0.0</code>. Archives for every platform are under
       <a href="/releases/">Downloads</a>; then see <a href="https://docs.wiekko.net/stable/cli/setup.html">Setting up the CLI</a>.</p>
   </section>
+
+  <div class="about">
+    <h2>Open source, made in Europe</h2>
+    <p class="muted">Wiekko is free software under the European Union Public Licence (EUPL-1.2), developed in
+      Germany. Run it yourself as a single binary with SQLite or PostgreSQL, or use cloud.wiekko.net (by invitation),
+      hosted in Germany. The source code is on <a href="https://github.com/wiekko/wiekko">GitHub</a>.</p>
+  </div>
 
   <footer class="muted">
     <span>Wiekko</span>
