@@ -240,14 +240,8 @@ templ DocumentDetailPage(props DocumentDetailProps) {
 			) {
 				@patterns.DocumentStateBadge(props.Document.State)
 			}
-			@ui.TabGroup(templates.WithCounts(documentDetailTabs(props.Product.ID, props.Document.ID), props.TabCounts))
-			@ui.TabPanel("overview") {
+			@ui.Tabs(ui.TabsProps{Tabs: templates.WithCounts(documentDetailTabs(props.Product.ID, props.Document.ID), props.TabCounts)}) {
 				@DocumentOverviewTabContent(props)
-			}
-			for _, tab := range []string{"links", "revisions", "comments", "attachments", "history"} {
-				@ui.TabPanelHidden(tab) {
-					@ui.LoadingSpinner("md")
-				}
 			}
 		</div>
 	}

@@ -9,62 +9,90 @@ import (
 	"wiekko.net/web/templates"
 )
 
-// TabGroup renders a horizontal tab bar. Each tab loads content via htmx.
-// Clicking a tab hides all sibling panels, shows the target panel, and updates active styling.
-templ TabGroup(tabs []templates.TabDef) {
-	<div class="border-b border-gray-200 dark:border-gray-700">
-		<nav class="-mb-px flex space-x-8 overflow-x-auto [scrollbar-width:thin]" aria-label="Tabs" id="tab-nav">
-			for _, tab := range tabs {
+// TabsProps configures Tabs.
+type TabsProps struct {
+	// Tabs lists the tabs in order; exactly one of them is Active.
+	Tabs []templates.TabDef
+	// Class and PanelClass add classes to the root and to the initially
+	// active panel, for a panel that takes part in its page's layout, such as
+	// a board that scrolls in its own box (UR-174). PanelClass must not set
+	// display: switching tabs hides a panel with "hidden".
+	Class      string
+	PanelClass string
+}
+
+// Tabs renders tabs and their panels. The children are the content of the
+// active tab; the others load theirs over htmx when they are opened.
+//
+// Where the content is narrow the tab bar gives way to an accordion (UR-163):
+// each panel has a header of its own above it, and CSS shows either those or
+// the bar. There is one set of panels, so anything that targets
+// "#tab-panel-…" works in both.
+templ Tabs(props TabsProps) {
+	<div data-tabs class={ "@container/tabs", props.Class }>
+		<div class="mb-6 border-b border-gray-200 accordion:hidden dark:border-gray-700">
+			<nav class="-mb-px flex space-x-8 overflow-x-auto [scrollbar-width:thin]" aria-label="Tabs" id="tab-nav">
+				for _, tab := range props.Tabs {
+					<button
+						type="button"
+						if tab.HxGet != "" {
+							hx-get={ tab.HxGet }
+							hx-target={ "#tab-panel-" + tab.ID }
+							hx-swap="innerHTML"
+						}
+						data-tab-id={ tab.ID }
+						onclick="switchTab(this)"
+						class={ "tab-button whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors",
+							tabClass(tab.Active) }
+						if tab.Active {
+							aria-current="page"
+						}
+					>
+						{ tab.Label }
+						if tab.Count != nil {
+							<span id={ "tab-count-" + tab.ID } data-tab-badge={ tab.ID } class={ tabBadgeClass }>{ strconv.Itoa(*tab.Count) }</span>
+						}
+					</button>
+				}
+			</nav>
+		</div>
+		for _, tab := range props.Tabs {
+			<h2 class="border-t border-gray-200 tabs:hidden dark:border-gray-700">
 				<button
 					type="button"
-					hx-get={ tab.HxGet }
-					hx-target={ "#tab-panel-" + tab.ID }
-					hx-swap="innerHTML"
-					data-tab-id={ tab.ID }
-					onclick="switchTab(this)"
-					class={ "tab-button whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors",
-						tabClass(tab.Active) }
-					if tab.Active {
-						aria-current="page"
-					}
+					data-accordion-id={ tab.ID }
+					onclick="toggleAccordion(this)"
+					aria-expanded={ strconv.FormatBool(tab.Active) }
+					aria-controls={ "tab-panel-" + tab.ID }
+					class="group flex w-full items-center justify-between gap-2 px-1 py-3 text-left text-sm font-medium text-gray-700 hover:text-gray-900 aria-expanded:text-indigo-600 dark:text-gray-300 dark:hover:text-gray-100 dark:aria-expanded:text-indigo-400"
 				>
-					{ tab.Label }
-					if tab.Count != nil {
-						<span
-							id={ "tab-count-" + tab.ID }
-							class="ml-1.5 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300"
-						>{ strconv.Itoa(*tab.Count) }</span>
-					}
+					<span>
+						{ tab.Label }
+						if tab.Count != nil {
+							<span data-tab-badge={ tab.ID } class={ tabBadgeClass }>{ strconv.Itoa(*tab.Count) }</span>
+						}
+					</span>
+					<span class="transition-transform group-aria-expanded:rotate-180">
+						@Icon("chevron-down", "sm")
+					</span>
 				</button>
+			</h2>
+			if tab.Active {
+				<div id={ "tab-panel-" + tab.ID } class={ "tab-panel py-4", props.PanelClass }>
+					{ children... }
+				</div>
+			} else {
+				<div id={ "tab-panel-" + tab.ID } class="tab-panel hidden py-4">
+					@LoadingSpinner("md")
+				</div>
 			}
-		</nav>
+		}
 	</div>
 	@tabScript()
 }
 
-// TabPanel renders a visible content area for a tab (used for the initially active tab).
-templ TabPanel(id string) {
-	<div id={ "tab-panel-" + id } class="tab-panel py-4">
-		{ children... }
-	</div>
-}
-
-// TabPanelSized renders a visible tab panel with extra classes, for a panel
-// that takes part in its page's layout, such as a board that scrolls in its
-// own box (UR-174). The classes must not set display: switching tabs hides
-// a panel with "hidden".
-templ TabPanelSized(id string, class string) {
-	<div id={ "tab-panel-" + id } class={ "tab-panel py-4", class }>
-		{ children... }
-	</div>
-}
-
-// TabPanelHidden renders a hidden tab panel (for inactive tabs on initial load).
-templ TabPanelHidden(id string) {
-	<div id={ "tab-panel-" + id } class="tab-panel hidden py-4">
-		{ children... }
-	</div>
-}
+// tabBadgeClass styles the item count in a tab or accordion header.
+const tabBadgeClass = "ml-1.5 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300"
 
 func tabClass(active bool) string {
 	if active {
@@ -76,24 +104,25 @@ func tabClass(active bool) string {
 templ tabScript() {
 	<script>
 		// A tab listing links carries data-tab-count on its content; keep the
-		// count in the tab label current after every swap, including after
+		// count in the tab and accordion labels current after every swap, including after
 		// linking or unlinking in a modal (UC-88).
 		if (!window.wiekkoTabCounts) {
 			window.wiekkoTabCounts = true;
 			document.addEventListener('htmx:afterSettle', function() {
 				document.querySelectorAll('.tab-panel').forEach(function(panel) {
 					var src = panel.querySelector('[data-tab-count]');
-					var badge = document.getElementById('tab-count-' + panel.id.replace(/^tab-panel-/, ''));
-					if (src && badge) {
+					if (!src) return;
+					var id = panel.id.replace(/^tab-panel-/, '');
+					document.querySelectorAll('[data-tab-badge="' + id + '"]').forEach(function(badge) {
 						badge.textContent = src.getAttribute('data-tab-count');
-					}
+					});
 				});
 			});
 		}
 		function switchTab(btn) {
 			// Update button styles.
-			var nav = btn.closest('[id="tab-nav"]');
-			var buttons = nav.querySelectorAll('.tab-button');
+			var root = btn.closest('[data-tabs]');
+			var buttons = root.querySelectorAll('.tab-button');
 			var activeClass = 'border-indigo-500 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400';
 			var inactiveClass = 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:text-gray-400 dark:hover:border-gray-600 dark:hover:text-gray-200';
 			buttons.forEach(function(b) {
@@ -106,15 +135,33 @@ templ tabScript() {
 			btn.setAttribute('aria-current', 'page');
 
 			// Show target panel, hide others.
-			var panels = nav.parentElement.parentElement.querySelectorAll('.tab-panel');
-			var targetId = 'tab-panel-' + btn.getAttribute('data-tab-id');
-			panels.forEach(function(p) {
-				if (p.id === targetId) {
-					p.classList.remove('hidden');
-				} else {
-					p.classList.add('hidden');
-				}
+			var id = btn.getAttribute('data-tab-id');
+			root.querySelectorAll('.tab-panel').forEach(function(p) {
+				p.classList.toggle('hidden', p.id !== 'tab-panel-' + id);
+				p.classList.remove('accordion:hidden');
 			});
+			root.querySelectorAll('[data-accordion-id]').forEach(function(h) {
+				h.setAttribute('aria-expanded', String(h.getAttribute('data-accordion-id') === id));
+			});
+		}
+		// An accordion header opens its section by clicking the tab, which
+		// closes the open one and loads the content. On the open section it
+		// only folds the panel: the tab stays the active one, so the content
+		// is there if the page gets wide enough for the tab bar again.
+		function toggleAccordion(header) {
+			var root = header.closest('[data-tabs]');
+			var id = header.getAttribute('data-accordion-id');
+			if (header.getAttribute('aria-expanded') === 'true') {
+				header.setAttribute('aria-expanded', 'false');
+				document.getElementById('tab-panel-' + id).classList.add('accordion:hidden');
+				return;
+			}
+			root.querySelector('[data-tab-id="' + id + '"]').click();
+			// Closing a long section above moves this one out of view, and
+			// the content may arrive later than this: scroll for both.
+			var show = function() { header.scrollIntoView({ block: 'start' }); };
+			show();
+			document.getElementById('tab-panel-' + id).addEventListener('htmx:afterSettle', show, { once: true });
 		}
 	</script>
 }

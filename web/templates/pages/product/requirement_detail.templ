@@ -62,35 +62,8 @@ templ RequirementDetailPage(props RequirementDetailProps) {
 				@patterns.AssigneeMenu(props.Assignees)
 				@patterns.ArchiveControls(requirementArchiveProps(props))
 			}
-			<!-- Tabs -->
-			@ui.TabGroup(templates.WithCounts(requirementDetailTabs(props.Product.ID, props.Requirement.ID), props.TabCounts))
-			<!-- Tab panels -->
-			@ui.TabPanel("overview") {
+			@ui.Tabs(ui.TabsProps{Tabs: templates.WithCounts(requirementDetailTabs(props.Product.ID, props.Requirement.ID), props.TabCounts)}) {
 				@RequirementOverviewTabContent(props)
-			}
-			@ui.TabPanelHidden("children") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("capabilities") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("test-cases") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("defects") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("documents") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("comments") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("attachments") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("history") {
-				@ui.LoadingSpinner("md")
 			}
 		</div>
 	}

@@ -55,15 +55,8 @@ templ CampaignDetailPage(props CampaignDetailProps) {
 					@campaignLifecycleActions(props)
 				}
 			}
-			@ui.TabGroup(campaignDetailTabs(props.Product.ID, props.Campaign.ID))
-			@ui.TabPanel("matrix") {
+			@ui.Tabs(ui.TabsProps{Tabs: campaignDetailTabs(props.Product.ID, props.Campaign.ID)}) {
 				@CampaignMatrixTabContent(props.Matrix)
-			}
-			@ui.TabPanelHidden("progress") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("history") {
-				@ui.LoadingSpinner("md")
 			}
 		</div>
 	}

@@ -66,26 +66,8 @@ templ TaskDetailPage(props TaskDetailProps) {
 				@patterns.AssigneeMenu(props.Assignees)
 				@patterns.ArchiveControls(taskArchiveProps(props))
 			}
-			<!-- Tabs -->
-			@ui.TabGroup(templates.WithCounts(taskDetailTabs(props.Product.ID, props.Task.ID), props.TabCounts))
-			<!-- Tab panels -->
-			@ui.TabPanel("overview") {
+			@ui.Tabs(ui.TabsProps{Tabs: templates.WithCounts(taskDetailTabs(props.Product.ID, props.Task.ID), props.TabCounts)}) {
 				@TaskOverviewTabContent(props)
-			}
-			@ui.TabPanelHidden("children") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("capabilities") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("comments") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("attachments") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("history") {
-				@ui.LoadingSpinner("md")
 			}
 		</div>
 	}

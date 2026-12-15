@@ -54,29 +54,8 @@ templ ConstraintDetailPage(props ConstraintDetailProps) {
 				@patterns.CategoryBadge(constraintPrefix(props.CategoryPrefixes, props.Constraint.CategoryID), "constraint")
 				@patterns.ComplianceMenu(ConstraintComplianceURL(props.Product.ID, props.Constraint.ID), props.Constraint.ComplianceState, props.CanEdit)
 			}
-			<!-- Tabs -->
-			@ui.TabGroup(templates.WithCounts(constraintDetailTabs(props.Product.ID, props.Constraint.ID), props.TabCounts))
-			<!-- Tab panels -->
-			@ui.TabPanel("overview") {
+			@ui.Tabs(ui.TabsProps{Tabs: templates.WithCounts(constraintDetailTabs(props.Product.ID, props.Constraint.ID), props.TabCounts)}) {
 				@ConstraintOverviewTabContent(props)
-			}
-			@ui.TabPanelHidden("capabilities") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("test-cases") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("documents") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("comments") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("attachments") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("history") {
-				@ui.LoadingSpinner("md")
 			}
 		</div>
 	}

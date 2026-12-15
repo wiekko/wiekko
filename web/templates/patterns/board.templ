@@ -17,7 +17,7 @@ import (
 // On tall screens it is a flex column that takes the height its page leaves
 // (UR-174): the board scrolls inside its own box, both ways, and the column
 // headers stick to the top of that box. Pages put it in a
-// TableViewPageClass root (or, in a tab panel, BoardPanelClass), so the
+// TableViewPageClass root (or, in a tab, see BoardTabsPageClass), so the
 // breadcrumb and page header stay in view as well.
 templ BoardSurface(props templates.BoardSurfaceProps) {
 	<div class={ BoardSurfaceClass }>
@@ -34,10 +34,23 @@ templ BoardSurface(props templates.BoardSurfaceProps) {
 // flex column page (flex-1), or a block parent of bounded height (h-full).
 const BoardSurfaceClass = "space-y-6 tall:flex tall:h-full tall:min-h-0 tall:flex-1 tall:flex-col"
 
-// BoardPanelClass bounds a tab panel holding a BoardSurface on a
-// TableViewPageClass page. It sizes the panel without making it a flex
-// container, so the tab script's "hidden" still hides it.
-const BoardPanelClass = "tall:min-h-0 tall:flex-1"
+// A board in a tab takes three classes, from the page down to the panel. They
+// bound its height only while the tabs show as a tab bar. In an accordion
+// (UR-163) the board is as tall as its cards and scrolls with the page, since
+// a scroll box between the section headers would trap scrolling on a phone.
+
+// BoardTabsPageClass is the root of a page with a board in a tab, inside a
+// "@container/tabs": TableViewPageClass for the tab bar, plus the page's
+// bottom padding for the accordion, which overflows the bounded container.
+const BoardTabsPageClass = "space-y-6 accordion:pb-6 tabs:tall:flex tabs:tall:h-full tabs:tall:flex-col"
+
+// BoardTabsClass is the ui.Tabs on such a page.
+const BoardTabsClass = "tabs:tall:flex tabs:tall:min-h-0 tabs:tall:flex-1 tabs:tall:flex-col"
+
+// BoardPanelClass is the tab panel holding the BoardSurface. It sizes the
+// panel without making it a flex container, so the tab script's "hidden"
+// still hides it.
+const BoardPanelClass = "tabs:tall:min-h-0 tabs:tall:flex-1"
 
 // boardScrollClass is the scroll box of one board. It takes what is left
 // under the tabs and above the stranded list, but not less than a column

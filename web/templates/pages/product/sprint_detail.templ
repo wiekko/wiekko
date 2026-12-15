@@ -37,36 +37,32 @@ templ SprintDetailPage(props SprintDetailProps) {
 		ProductName:   props.Product.Name,
 		WorkflowMode:  props.Product.WorkflowMode,
 	}) {
-		<div class={ patterns.TableViewPageClass }>
-			@patterns.DetailPageHeader(
-				[]templates.BreadcrumbItem{
-					{Label: "Dashboard", Href: "/"},
-					{Label: props.Product.Name, Href: "/products/" + props.Product.ID},
-					{Label: "Sprints", Href: "/products/" + props.Product.ID + "/sprints"},
-					{Label: props.Sprint.Name},
-				},
-				props.Sprint.Name,
-				sprintDetailSubtitle(props),
-				sprintEditHref(props),
-				sprintDeleteURL(props),
-				props.Meta.CSRFToken,
-			) {
-				@SprintStatusBadge(props.Sprint.Status)
-				@sprintLifecycleActions(props)
-			}
-			@ui.TabGroup(sprintDetailTabs(props.Product.ID, props.Sprint.ID))
-			@ui.TabPanelSized("board", patterns.BoardPanelClass) {
-				@patterns.BoardSurface(props.Board)
-			}
-			@ui.TabPanelHidden("planning") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("summary") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("history") {
-				@ui.LoadingSpinner("md")
-			}
+		<div class="@container/tabs h-full">
+			<div class={ patterns.BoardTabsPageClass }>
+				@patterns.DetailPageHeader(
+					[]templates.BreadcrumbItem{
+						{Label: "Dashboard", Href: "/"},
+						{Label: props.Product.Name, Href: "/products/" + props.Product.ID},
+						{Label: "Sprints", Href: "/products/" + props.Product.ID + "/sprints"},
+						{Label: props.Sprint.Name},
+					},
+					props.Sprint.Name,
+					sprintDetailSubtitle(props),
+					sprintEditHref(props),
+					sprintDeleteURL(props),
+					props.Meta.CSRFToken,
+				) {
+					@SprintStatusBadge(props.Sprint.Status)
+					@sprintLifecycleActions(props)
+				}
+				@ui.Tabs(ui.TabsProps{
+					Tabs:       sprintDetailTabs(props.Product.ID, props.Sprint.ID),
+					Class:      patterns.BoardTabsClass,
+					PanelClass: patterns.BoardPanelClass,
+				}) {
+					@patterns.BoardSurface(props.Board)
+				}
+			</div>
 		</div>
 	}
 }

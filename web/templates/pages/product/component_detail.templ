@@ -49,35 +49,8 @@ templ ComponentDetailPage(props ComponentDetailProps) {
 				componentDeleteURL(props),
 				props.Meta.CSRFToken,
 			)
-			<!-- Tabs -->
-			@ui.TabGroup(templates.WithCounts(componentDetailTabs(props.Product.ID, props.Component.ID), props.TabCounts))
-			<!-- Tab panels -->
-			@ui.TabPanel("overview") {
+			@ui.Tabs(ui.TabsProps{Tabs: templates.WithCounts(componentDetailTabs(props.Product.ID, props.Component.ID), props.TabCounts)}) {
 				@ComponentOverviewTabContent(props.Product.ID, props.Component, props.MilestoneName)
-			}
-			@ui.TabPanelHidden("capabilities") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("requirements") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("test-cases") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("defects") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("documents") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("comments") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("attachments") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("history") {
-				@ui.LoadingSpinner("md")
 			}
 		</div>
 	}

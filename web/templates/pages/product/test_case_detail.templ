@@ -54,32 +54,8 @@ templ TestCaseDetailPage(props TestCaseDetailProps) {
 			) {
 				@patterns.ExecutionModeBadge(props.TestCase.ExecutionMode)
 			}
-			<!-- Tabs -->
-			@ui.TabGroup(templates.WithCounts(testCaseDetailTabs(props.Product.ID, props.TestCase.ID), props.TabCounts))
-			<!-- Tab panels -->
-			@ui.TabPanel("overview") {
+			@ui.Tabs(ui.TabsProps{Tabs: templates.WithCounts(testCaseDetailTabs(props.Product.ID, props.TestCase.ID), props.TabCounts)}) {
 				@TestCaseOverviewTabContent(props.Product.ID, props.TestCase, props.ComponentName, props.CapabilityName, props.PyramidLevelName, props.EnvironmentNames)
-			}
-			@ui.TabPanelHidden("requirements") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("constraints") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("documents") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("campaigns") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("comments") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("attachments") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("history") {
-				@ui.LoadingSpinner("md")
 			}
 		</div>
 	}

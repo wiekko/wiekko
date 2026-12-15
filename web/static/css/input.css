@@ -11,6 +11,14 @@
    held sideways, scroll the whole page instead. */
 @custom-variant tall (@media (min-height: 40rem));
 
+/* Whether tabs show as a tab bar or as an accordion (UR-163). This follows
+   the width of the page content, not of the screen: from the md breakpoint
+   on the sidebar takes 16rem of it, so a tablet held upright has less room
+   than a large phone held sideways. Both query the nearest
+   "@container/tabs" ancestor and never match outside of one. */
+@custom-variant tabs (@container tabs (width >= 40rem));
+@custom-variant accordion (@container tabs (width < 40rem));
+
 @source "../templates";
 
 @theme {

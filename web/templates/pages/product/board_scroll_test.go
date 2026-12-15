@@ -63,7 +63,11 @@ func TestBoardsScrollUnderStickyColumnHeaders(t *testing.T) {
 	}
 	for _, p := range pages {
 		html := renderTable(t, p.page)
-		if !strings.Contains(html, `class="`+patterns.TableViewPageClass+`"`) {
+		root := patterns.TableViewPageClass
+		if p.name == "sprint board" {
+			root = patterns.BoardTabsPageClass
+		}
+		if !strings.Contains(html, `class="`+root+`"`) {
 			t.Errorf("%s: the page root does not fill the main area", p.name)
 		}
 		assertScrollingBoard(t, p.name, html, p.boards)
@@ -79,7 +83,17 @@ func TestBoardsScrollUnderStickyColumnHeaders(t *testing.T) {
 	if !strings.Contains(sprintHTML, `class="tab-panel py-4 `+patterns.BoardPanelClass+`"`) {
 		t.Error("sprint board: the board tab panel does not take the page's remaining height")
 	}
-	if c := " " + patterns.BoardPanelClass + " "; strings.Contains(c, " tall:flex ") || strings.Contains(c, " flex ") {
+	if strings.Contains(patterns.BoardPanelClass+" ", "flex ") {
 		t.Errorf("BoardPanelClass %q sets display, which would override the tab's hidden", patterns.BoardPanelClass)
+	}
+	// In an accordion the sprint board scrolls with the page (UR-163): its
+	// height is bounded only where the tab bar shows.
+	if !strings.Contains(sprintHTML, `class="@container/tabs `+patterns.BoardTabsClass+`"`) {
+		t.Error("sprint board: the tabs do not take the page's remaining height")
+	}
+	for _, c := range strings.Fields(patterns.BoardTabsPageClass + " " + patterns.BoardTabsClass + " " + patterns.BoardPanelClass) {
+		if strings.Contains(c, "tall:") && !strings.HasPrefix(c, "tabs:") {
+			t.Errorf("sprint board: %q also bounds the board in an accordion", c)
+		}
 	}
 }

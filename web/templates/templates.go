@@ -22,7 +22,7 @@ type BreadcrumbItem struct {
 	Href  string // empty = current page (no link)
 }
 
-// TabDef defines a tab in a TabGroup.
+// TabDef defines a tab in ui.Tabs.
 type TabDef struct {
 	ID     string
 	Label  string

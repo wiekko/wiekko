@@ -27,6 +27,8 @@ Entity detail pages use in-page tabs loaded via htmx (`hx-get` to tab content en
 - Tab content loads lazily, keeping initial page load fast
 - The sidebar active state doesn't change when switching tabs
 
+Where the page content is narrower than 40rem, the tab bar becomes an accordion (UR-163). Both are rendered by `ui.Tabs` around one set of panels, and a container query shows one or the other. It queries the content's width rather than the viewport's, because the sidebar takes 16rem of it from the `md` breakpoint on.
+
 ## Board views as alternate routes (not tab)
 
 The backlog and defects have both table views (`/requirements`, `/tasks`, `/defects`) and board views (`/board` for the whole backlog in kanban mode, `/defects/board`). These are separate routes rather than tabs because:

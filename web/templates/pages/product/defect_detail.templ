@@ -55,32 +55,8 @@ templ DefectDetailPage(props DefectDetailProps) {
 				@patterns.AssigneeMenu(props.Assignees)
 				@patterns.ArchiveControls(defectArchiveProps(props))
 			}
-			<!-- Tabs -->
-			@ui.TabGroup(templates.WithCounts(defectDetailTabs(props.Product.ID, props.Defect.ID), props.TabCounts))
-			<!-- Tab panels -->
-			@ui.TabPanel("overview") {
+			@ui.Tabs(ui.TabsProps{Tabs: templates.WithCounts(defectDetailTabs(props.Product.ID, props.Defect.ID), props.TabCounts)}) {
 				@DefectOverviewTabContent(props.Overview)
-			}
-			@ui.TabPanelHidden("components") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("capabilities") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("test-cases") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("requirements") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("comments") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("attachments") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("history") {
-				@ui.LoadingSpinner("md")
 			}
 		</div>
 	}

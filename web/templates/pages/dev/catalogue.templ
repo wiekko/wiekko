@@ -247,12 +247,11 @@ templ CataloguePage() {
 
 			<!-- Tabs -->
 			@section("Tabs") {
-				@ui.TabGroup([]templates.TabDef{
+				@ui.Tabs(ui.TabsProps{Tabs: []templates.TabDef{
 					{ID: "overview", Label: "Overview", Active: true},
 					{ID: "comments", Label: "Comments"},
 					{ID: "history", Label: "History"},
-				})
-				@ui.TabPanel("overview") {
+				}}) {
 					<p class="text-sm text-gray-500 dark:text-gray-400">Overview tab content goes here.</p>
 				}
 			}

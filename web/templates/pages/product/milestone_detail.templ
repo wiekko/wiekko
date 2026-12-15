@@ -51,43 +51,8 @@ templ MilestoneDetailPage(props MilestoneDetailProps) {
 			) {
 				@milestoneTypeBadge(props.Milestone.Type)
 			}
-			<!-- Tabs -->
-			@ui.TabGroup(templates.WithCounts(milestoneDetailTabs(props.Product.ID, props.Milestone.ID, props.Product.WorkflowMode), props.TabCounts))
-			<!-- Tab panels -->
-			@ui.TabPanel("overview") {
+			@ui.Tabs(ui.TabsProps{Tabs: templates.WithCounts(milestoneDetailTabs(props.Product.ID, props.Milestone.ID, props.Product.WorkflowMode), props.TabCounts)}) {
 				@MilestoneOverviewTabContent(props.Milestone, props.Progress)
-			}
-			@ui.TabPanelHidden("components") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("capabilities") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("requirements") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("tasks") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("constraints") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("defects") {
-				@ui.LoadingSpinner("md")
-			}
-			if props.Product.WorkflowMode == model.WorkflowModeScrum {
-				@ui.TabPanelHidden("sprints") {
-					@ui.LoadingSpinner("md")
-				}
-			}
-			@ui.TabPanelHidden("comments") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("attachments") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("history") {
-				@ui.LoadingSpinner("md")
 			}
 		</div>
 	}

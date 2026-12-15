@@ -50,35 +50,8 @@ templ CapabilityDetailPage(props CapabilityDetailProps) {
 				capabilityDeleteURL(props),
 				props.Meta.CSRFToken,
 			)
-			<!-- Tabs -->
-			@ui.TabGroup(templates.WithCounts(capabilityDetailTabs(props.Product.ID, props.Capability.ID), props.TabCounts))
-			<!-- Tab panels -->
-			@ui.TabPanel("overview") {
+			@ui.Tabs(ui.TabsProps{Tabs: templates.WithCounts(capabilityDetailTabs(props.Product.ID, props.Capability.ID), props.TabCounts)}) {
 				@CapabilityOverviewTabContent(props.Product.ID, props.Capability, props.ComponentName, props.MilestoneName)
-			}
-			@ui.TabPanelHidden("requirements") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("test-cases") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("defects") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("constraints") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("documents") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("comments") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("attachments") {
-				@ui.LoadingSpinner("md")
-			}
-			@ui.TabPanelHidden("history") {
-				@ui.LoadingSpinner("md")
 			}
 		</div>
 	}
