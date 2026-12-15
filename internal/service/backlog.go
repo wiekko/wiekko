@@ -150,7 +150,7 @@ func (s *BacklogService) CreateRequirement(ctx context.Context, user *model.User
 	// The sequence lock holds off concurrent creates between drawing the next
 	// number and inserting it.
 	err := inTx(ctx, s.tx, func(ctx context.Context) error {
-		if err := lock(ctx, s.tx, lockSequence("requirement", input.ProductID)); err != nil {
+		if err := lock(ctx, s.tx, lockBacklogSequence(input.ProductID)); err != nil {
 			return err
 		}
 		seq, err := s.requirements.NextSequenceNumber(ctx, input.ProductID)
@@ -964,14 +964,15 @@ func checkActivationChange(kind string, isDeveloper, kanban, current bool, reque
 	return nil
 }
 
-// insertNumbered stores a new defect under the product's next defect number
-// (FR-49). The sequence lock makes concurrent inserts — parallel CI jobs
-// filing defects for the same product — draw their numbers one after another
-// instead of colliding on the unique index. It joins the caller's
+// insertNumbered stores a new defect under the product's next number, from the
+// sequence it shares with requirements and tasks (FR-49, FR-176). The sequence
+// lock makes concurrent inserts — parallel CI jobs filing defects for the same
+// product — draw their numbers one after another; nothing else keeps a defect
+// and a requirement from getting the same one. It joins the caller's
 // transaction, if any.
 func (s *BacklogService) insertNumbered(ctx context.Context, d *model.Defect) error {
 	return inTx(ctx, s.tx, func(ctx context.Context) error {
-		if err := lock(ctx, s.tx, lockSequence("defect", d.ProductID)); err != nil {
+		if err := lock(ctx, s.tx, lockBacklogSequence(d.ProductID)); err != nil {
 			return err
 		}
 		seq, err := s.defects.NextSequenceNumber(ctx, d.ProductID)

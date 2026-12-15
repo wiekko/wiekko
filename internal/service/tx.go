@@ -41,6 +41,10 @@ func lockCampaign(campaignID string) string      { return "campaign:" + campaign
 func lockOwner(ownerID string) string            { return "owner:" + ownerID }
 func lockEntity(id string) string                { return "entity:" + id }
 
+// lockBacklogSequence guards the numbers that requirements, tasks and defects
+// draw from one sequence (FR-176).
+func lockBacklogSequence(productID string) string { return lockSequence("backlog", productID) }
+
 const lockAdmins = "admins"
 
 // ErrConflict is returned when an update was based on a version of the item

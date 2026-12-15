@@ -66,10 +66,17 @@ identifier only resolves when its prefix matches the item's category (for defect
 prefix), so `MT-12` never aliases `FR-12`. Test cases have no human identifier; the CLI references them
 by the first 8 characters of their ID or by their test identifier.
 
-Defects number from a counter of their own rather than the backlog's: a defect is not backlog
-specification, and automated test runs can file many of them, which would otherwise eat into the
-requirement numbering. Their prefix is a product setting, not a category, because defects have no
-categories; it shares the category prefixes' namespace so that no identifier is ambiguous.
+Defects draw their numbers from the same per-product sequence as requirements and tasks (FR-176). They
+first had a counter of their own, so that defects filed by automated test runs would not eat into the
+requirement numbering. But people refer to items by number, and `MT-12` next to `DF-12` on one board
+proved more confusing than gaps in the requirement numbers. Items from before the change keep their
+identifiers, because commits, comments and documents refer to them; the sequence continues above the
+highest number in use. The server keeps the numbers unique by drawing them under one lock; there is no
+database constraint across the two tables, as the old duplicates would violate it. Constraints and
+documents keep their own counters.
+
+The defect prefix is a product setting, not a category, because defects have no categories; it shares the
+category prefixes' namespace so that no identifier is ambiguous.
 
 ## The specification export is rendered by the server
 

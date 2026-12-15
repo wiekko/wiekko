@@ -162,6 +162,8 @@ func TestInvitationAcceptedOnce(t *testing.T) {
 	})
 }
 
+// Defects and backlog items draw from one sequence (FR-176), so no number may
+// come up twice across them either.
 func TestConcurrentCreatesDrawDistinctNumbers(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, driver string, conn *sql.DB) {
 		e := newActivationEnv(t, driver, conn)
@@ -169,7 +171,7 @@ func TestConcurrentCreatesDrawDistinctNumbers(t *testing.T) {
 		const n = 8
 		var wg sync.WaitGroup
 		var mu sync.Mutex
-		seen := map[string]bool{}
+		seen := map[int]bool{}
 		for i := 0; i < n; i++ {
 			wg.Add(2)
 			go func(i int) {
@@ -181,18 +183,22 @@ func TestConcurrentCreatesDrawDistinctNumbers(t *testing.T) {
 					t.Errorf("defect %d: %v", i, err)
 					return
 				}
-				seen[fmt.Sprint("defect ", d.SequenceNumber)] = true
+				seen[d.SequenceNumber] = true
 			}(i)
 			go func(i int) {
 				defer wg.Done()
-				r, err := e.svc.Backlog.CreateRequirement(ctx, e.owner, CreateRequirementInput{ProductID: e.product.ID, Title: fmt.Sprint("R", i)})
+				kind := model.RequirementKindRequirement
+				if i%2 == 1 {
+					kind = model.RequirementKindTask
+				}
+				r, err := e.svc.Backlog.CreateRequirement(ctx, e.owner, CreateRequirementInput{ProductID: e.product.ID, Kind: kind, Title: fmt.Sprint("R", i)})
 				mu.Lock()
 				defer mu.Unlock()
 				if err != nil {
 					t.Errorf("requirement %d: %v", i, err)
 					return
 				}
-				seen[fmt.Sprint("requirement ", r.SequenceNumber)] = true
+				seen[r.SequenceNumber] = true
 			}(i)
 		}
 		wg.Wait()

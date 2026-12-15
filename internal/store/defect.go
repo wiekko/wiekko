@@ -59,6 +59,8 @@ type DefectStore interface {
 	Create(ctx context.Context, d *model.Defect) error
 	GetByID(ctx context.Context, id string) (*model.Defect, error)
 	GetBySequence(ctx context.Context, productID string, seq int) (*model.Defect, error)
+	// NextSequenceNumber returns the next number of the sequence that defects
+	// share with the product's requirements and tasks (FR-176).
 	NextSequenceNumber(ctx context.Context, productID string) (int, error)
 	Update(ctx context.Context, d *model.Defect) error
 	Delete(ctx context.Context, id string) error
@@ -124,20 +126,8 @@ func (s *defectStore) GetBySequence(ctx context.Context, productID string, seq i
 	return d, err
 }
 
-// NextSequenceNumber returns the next free defect number of the product. A
-// concurrent insert can take it first; the unique index then rejects the
-// second insert, and the caller retries (see BacklogService.CreateDefect).
 func (s *defectStore) NextSequenceNumber(ctx context.Context, productID string) (int, error) {
-	var maxSeq sql.NullInt64
-	err := s.db.QueryRowContext(ctx,
-		`SELECT MAX(sequence_number) FROM defects WHERE product_id = ?`, productID).Scan(&maxSeq)
-	if err != nil {
-		return 0, err
-	}
-	if maxSeq.Valid {
-		return int(maxSeq.Int64) + 1, nil
-	}
-	return 1, nil
+	return nextBacklogNumber(ctx, s.db, productID)
 }
 
 func (s *defectStore) Update(ctx context.Context, d *model.Defect) error {

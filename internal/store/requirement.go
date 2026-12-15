@@ -44,6 +44,8 @@ type RequirementStore interface {
 	// GetBySequence returns the product's requirement or task with the given
 	// sequence number; the number is unique per product across both kinds.
 	GetBySequence(ctx context.Context, productID string, seq int) (*model.Requirement, error)
+	// NextSequenceNumber returns the next number of the sequence that
+	// requirements, tasks and defects share in a product (FR-176).
 	NextSequenceNumber(ctx context.Context, productID string) (int, error)
 	CountByCategoryID(ctx context.Context, categoryID string) (int, error)
 	Assign(ctx context.Context, a *model.Assignment) error
@@ -310,17 +312,26 @@ func (s *requirementStore) listRequirements(ctx context.Context, query string, a
 }
 
 func (s *requirementStore) NextSequenceNumber(ctx context.Context, productID string) (int, error) {
-	var maxSeq sql.NullInt64
-	err := s.db.QueryRowContext(ctx,
-		`SELECT MAX(sequence_number) FROM requirements WHERE product_id = ?`,
-		productID).Scan(&maxSeq)
+	return nextBacklogNumber(ctx, s.db, productID)
+}
+
+// nextBacklogNumber returns the number after the highest one that any
+// requirement, task or defect of the product has: they share one sequence, so
+// that a number identifies only one of them (FR-176). Items from before that
+// may still share a number. No index spans both tables, so callers have to
+// hold the product's backlog sequence lock until they have inserted the item.
+func nextBacklogNumber(ctx context.Context, db *DB, productID string) (int, error) {
+	var highest int
+	err := db.QueryRowContext(ctx,
+		`SELECT COALESCE(MAX(n), 0) FROM (
+		     SELECT MAX(sequence_number) AS n FROM requirements WHERE product_id = ?
+		     UNION ALL
+		     SELECT MAX(sequence_number) AS n FROM defects WHERE product_id = ?) AS numbers`,
+		productID, productID).Scan(&highest)
 	if err != nil {
 		return 0, err
 	}
-	if maxSeq.Valid {
-		return int(maxSeq.Int64) + 1, nil
-	}
-	return 1, nil
+	return highest + 1, nil
 }
 
 func (s *requirementStore) CountByCategoryID(ctx context.Context, categoryID string) (int, error) {

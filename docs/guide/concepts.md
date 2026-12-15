@@ -57,8 +57,9 @@ These three look alike, but they are different things:
 | Linked to capabilities and test cases | Yes | No | Capabilities only |
 
 Each one gets an **identifier** from its **category**: `FR-12` is the 12th item in the product's
-numbering, in the category with prefix `FR`. Requirements and tasks share one counter, so `FR-12` and
-`MT-12` can never both exist. Use identifiers in conversation, commit messages and code comments.
+numbering, in the category with prefix `FR`. Requirements, tasks and [defects](#defects) share one
+counter, so a new item never gets a number that another one already has: after `FR-12` comes `MT-13` or
+`DF-13`. Use identifiers in conversation, commit messages and code comments.
 
 New products start with these categories, which the product owner can change:
 
@@ -78,8 +79,11 @@ A **defect** is something that does not work as it should. It has a **criticalit
 critical), moves through the same kind of workflow as the backlog, and can be linked to the components,
 capabilities, requirements and test cases it affects.
 
-Defects are numbered by a counter of their own and get identifiers like `DF-17`. The prefix `DF` can be
-changed under **Settings → General**; it must differ from every category prefix.
+Defects get identifiers like `DF-17`, numbered together with requirements and tasks. The prefix `DF` can
+be changed under **Settings → General**; it must differ from every category prefix.
+
+Up to version 1.1, defects had a counter of their own. Defects from that time keep their identifiers, so an
+older defect can have the same number as a requirement or task, such as `DF-12` and `FR-12`.
 
 ## Test cases and testing campaigns
 

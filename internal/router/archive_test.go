@@ -58,7 +58,7 @@ func TestArchiveAPI(t *testing.T) {
 
 		for _, it := range []struct{ collection, create, ref, entity string }{
 			{"requirements", `{"title":"Shipped feature"}`, "FR-1", "requirement"},
-			{"defects", `{"title":"Fixed crash"}`, "DF-1", "defect"},
+			{"defects", `{"title":"Fixed crash"}`, "DF-2", "defect"},
 		} {
 			if status, body := call(http.MethodPost, base+"/"+it.collection, it.create); status != http.StatusCreated {
 				t.Fatalf("create %s: %d %s", it.ref, status, body)
