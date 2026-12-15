@@ -5,6 +5,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -713,9 +714,11 @@ func (s *ProductService) SplitStatuses(ctx context.Context, user *model.User, pr
 }
 
 // TransferOwnership transfers product ownership to another user (FR-78):
-// the new owner is promoted (or added) and the current owner becomes a
+// the new owner is promoted (or added) and the calling owner becomes a
 // developer, in one transaction, so a failure can never leave the product
-// without an owner.
+// without an owner. Other owners keep their role, and so does an
+// administrator who is not an owner: they have no ownership to give up, so
+// the call only appoints the new owner (FR-177).
 func (s *ProductService) TransferOwnership(ctx context.Context, user *model.User, productID, newOwnerID string) error {
 	if _, err := s.authz.RequireRole(ctx, user, productID, model.RoleOwner); err != nil {
 		return err
@@ -752,6 +755,13 @@ func (s *ProductService) TransferOwnership(ctx context.Context, user *model.User
 			}
 		}
 
+		own, err := s.productRoles.GetByUserAndProduct(ctx, user.ID, productID)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && own.Role != model.RoleOwner) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("read current owner's role: %w", err)
+		}
 		if err := s.productRoles.Update(ctx, &model.ProductRole{
 			UserID: user.ID, ProductID: productID, Role: model.RoleDeveloper,
 		}); err != nil {

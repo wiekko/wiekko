@@ -504,6 +504,7 @@ func (c *PageProductController) loadTeamProps(r *http.Request, user *model.User,
 		Product:        p,
 		Members:        rows,
 		IsOwnerOrAdmin: user.IsAdmin || role == model.RoleOwner,
+		IsOwner:        role == model.RoleOwner,
 		MailEnabled:    c.invitation.MailEnabled(),
 		TableView:      tableView(state, total, len(all)),
 	}, nil

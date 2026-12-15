@@ -17,7 +17,11 @@ type TeamMemberView struct {
 	DisplayName string
 	Username    string
 	Role        string
-	IsOwner     bool
+	// IsSelf marks the viewer's own membership.
+	IsSelf bool
+	// IsLastOwner marks the product's only owner, who can be neither demoted
+	// nor removed (FR-177).
+	IsLastOwner bool
 	// MissingTwoFactor is set when the product requires 2FA and the member
 	// has not set it up, so they cannot open the product (SC-34).
 	MissingTwoFactor bool
@@ -38,6 +42,9 @@ type TeamProps struct {
 	Product        *model.Product
 	Members        []TeamMemberView
 	IsOwnerOrAdmin bool
+	// IsOwner is set when the viewer is an owner of the product themselves,
+	// not only an administrator: only an owner has an ownership to transfer.
+	IsOwner bool
 	// MailEnabled offers sending invitations by email.
 	MailEnabled bool
 	patterns.TableView
@@ -73,12 +80,12 @@ templ TeamPage(props TeamProps) {
 	}
 }
 
-// TeamTableID is the element the team table controls, and adding a member,
-// swap.
+// TeamTableID is the element the team table controls swap, as do adding,
+// changing and removing a member.
 const TeamTableID = "team-table"
 
 // TeamTableContent renders the members table with its controls (UR-145). A
-// product always has its owner, so the table is never empty but for a filter.
+// product always has an owner, so the table is never empty but for a filter.
 templ TeamTableContent(props TeamProps) {
 	{{ target := "#" + TeamTableID }}
 	@patterns.TableFrame(props.Frame(teamControls(), "team-count", len(props.Members), ui.EmptyState("users", "No members", "This product has no members.", "", ""))) {
@@ -93,7 +100,7 @@ templ TeamTableContent(props TeamProps) {
 				}
 			}
 			<tbody id="member-table-body" class="divide-y divide-gray-200 bg-white dark:divide-gray-700 dark:bg-gray-900">
-				@MemberTableBody(props.Members, props.Product.ID, props.IsOwnerOrAdmin)
+				@MemberTableBody(props)
 			</tbody>
 		}
 	}
@@ -131,6 +138,7 @@ templ AddMemberForm(productID string, errMsg string) {
 					hx-post={ "/products/" + productID + "/team/members" }
 					hx-target="#team-table"
 					hx-swap="innerHTML"
+					{ ui.ConfirmIf("role", model.RoleOwner, ui.ConfirmNeutral, "Add product owner", "Add owner", "Add this user as a product owner? "+ownerRights)... }
 				>
 					<input type="hidden" id="selected-user-id" name="user_id" value=""/>
 					<!-- Search input -->
@@ -201,6 +209,7 @@ templ AddMemberFormOOB(productID string, errMsg string) {
 					hx-post={ "/products/" + productID + "/team/members" }
 					hx-target="#team-table"
 					hx-swap="innerHTML"
+					{ ui.ConfirmIf("role", model.RoleOwner, ui.ConfirmNeutral, "Add product owner", "Add owner", "Add this user as a product owner? "+ownerRights)... }
 				>
 					<input type="hidden" id="selected-user-id" name="user_id" value=""/>
 					<div>
@@ -288,6 +297,7 @@ templ InviteForm(productID string, errMsg string, mailEnabled bool) {
 					hx-post={ "/products/" + productID + "/team/invite" }
 					hx-target="#invite-form"
 					hx-swap="outerHTML"
+					{ ui.ConfirmIf("role", model.RoleOwner, ui.ConfirmNeutral, "Invite product owner", "Invite owner", "Invite this person as a product owner? "+ownerRights)... }
 				>
 					@ui.TextInput(ui.InputProps{
 						ID:          "invite-email",
@@ -334,6 +344,7 @@ templ InviteFormOOB(productID string, errMsg string, mailEnabled bool) {
 					hx-post={ "/products/" + productID + "/team/invite" }
 					hx-target="#invite-form"
 					hx-swap="outerHTML"
+					{ ui.ConfirmIf("role", model.RoleOwner, ui.ConfirmNeutral, "Invite product owner", "Invite owner", "Invite this person as a product owner? "+ownerRights)... }
 				>
 					@ui.TextInput(ui.InputProps{
 						ID:          "invite-email",
@@ -434,20 +445,22 @@ templ InviteSuccessOOB(productID string, inviteURL string) {
 }
 
 // MemberTableBody renders all member rows.
-templ MemberTableBody(members []TeamMemberView, productID string, isOwnerOrAdmin bool) {
-	for _, m := range members {
-		@MemberRow(m, productID, isOwnerOrAdmin)
+templ MemberTableBody(props TeamProps) {
+	for _, m := range props.Members {
+		@MemberRow(m, props)
 	}
 }
 
-// MemberRow renders a single member table row.
-templ MemberRow(m TeamMemberView, productID string, isOwnerOrAdmin bool) {
-	<tr id={ "member-" + m.UserID }>
-		<td class="whitespace-nowrap px-4 py-3">
+// MemberRow renders a single member table row. A change of role or a removal
+// swaps the whole table in its current view, because it can change what the
+// other rows offer: the last owner is neither demoted nor removed (FR-177).
+templ MemberRow(m TeamMemberView, props TeamProps) {
+	<tr id={ "member-" + m.UserID } class="hover:bg-gray-50 dark:hover:bg-gray-800/50">
+		<td class="px-4 py-3">
 			<div>
-				<p class="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
+				<p class="font-medium text-gray-900 dark:text-gray-100">
 					{ m.DisplayName }
-					if isOwnerOrAdmin && m.MissingTwoFactor {
+					if props.IsOwnerOrAdmin && m.MissingTwoFactor {
 						<span title="This product requires two-factor authentication. The member cannot open it until they set it up.">
 							@ui.Badge("2FA missing", "yellow")
 						</span>
@@ -459,53 +472,98 @@ templ MemberRow(m TeamMemberView, productID string, isOwnerOrAdmin bool) {
 			</div>
 		</td>
 		<td class="whitespace-nowrap px-4 py-3">
-			if isOwnerOrAdmin && !m.IsOwner {
+			if props.IsOwnerOrAdmin && !m.IsLastOwner {
 				<select
+					id={ "member-role-" + m.UserID }
 					name="role"
+					aria-label={ "Role of " + m.DisplayName }
 					class="rounded-md border-0 px-2 py-1 text-sm text-gray-900 ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-500 dark:bg-gray-900 dark:text-gray-100 dark:ring-gray-600"
-					hx-patch={ "/products/" + productID + "/team/members/" + m.UserID }
-					hx-target={ "#member-" + m.UserID }
-					hx-swap="outerHTML"
+					hx-patch={ memberURL(m, props) }
+					hx-target={ "#" + TeamTableID }
+					hx-swap="innerHTML"
 					hx-trigger="change"
+					{ roleChangeConfirm(m, props)... }
 				>
-					<option value="developer" selected?={ m.Role == "developer" }>Developer</option>
-					<option value="tester" selected?={ m.Role == "tester" }>Tester</option>
-					<option value="viewer" selected?={ m.Role == "viewer" }>Viewer</option>
+					for _, opt := range roleOptions() {
+						<option value={ opt.Value } selected?={ opt.Value == m.Role }>{ opt.Label }</option>
+					}
 				</select>
 			} else {
 				@roleBadge(m.Role)
 			}
 		</td>
-		if isOwnerOrAdmin {
+		if props.IsOwnerOrAdmin {
 			<td class="whitespace-nowrap px-4 py-3 text-right">
-				if m.IsOwner {
+				if m.IsLastOwner {
 					<span class="text-xs text-gray-400 dark:text-gray-500">Product Owner</span>
 				} else {
 					<div class="flex items-center justify-end gap-2">
-						<button
-							type="button"
-							class="text-sm font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
-							hx-post={ "/products/" + productID + "/team/transfer" }
-							hx-vals={ `{"new_owner_id":"` + m.UserID + `"}` }
-							{ ui.Confirm(ui.ConfirmDanger, "Transfer ownership", "Transfer", "Transfer ownership of this product to "+m.DisplayName+"? You will be demoted to Developer and cannot undo this yourself; only the new owner can transfer it back.")... }
-						>
-							Transfer Ownership
-						</button>
+						if props.IsOwner && m.Role != model.RoleOwner {
+							<button
+								type="button"
+								class="text-sm font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
+								hx-post={ "/products/" + props.Product.ID + "/team/transfer" }
+								hx-vals={ `{"new_owner_id":"` + m.UserID + `"}` }
+								{ ui.Confirm(ui.ConfirmDanger, "Transfer ownership", "Transfer", "Hand your ownership of this product over to "+m.DisplayName+"? They become a product owner and you become a developer; any other owners stay. You cannot undo this yourself.")... }
+							>
+								Transfer Ownership
+							</button>
+						}
 						<button
 							type="button"
 							class="text-sm font-medium text-red-600 hover:text-red-500 dark:text-red-400 dark:hover:text-red-300"
-							hx-delete={ "/products/" + productID + "/team/members/" + m.UserID }
-							hx-target={ "#member-" + m.UserID }
-							hx-swap="delete"
-							{ ui.Confirm(ui.ConfirmNeutral, "Remove member", "Remove", "Remove "+m.DisplayName+" from this product? They can be invited again.")... }
+							hx-delete={ memberURL(m, props) }
+							hx-target={ "#" + TeamTableID }
+							hx-swap="innerHTML"
+							{ removeConfirm(m)... }
 						>
-							Remove
+							if m.IsSelf {
+								Leave
+							} else {
+								Remove
+							}
 						</button>
 					</div>
 				}
 			</td>
 		}
 	</tr>
+}
+
+// memberURL addresses a member, with the table's view in the query so that
+// the response can show the same view again.
+func memberURL(m TeamMemberView, props TeamProps) string {
+	u := "/products/" + props.Product.ID + "/team/members/" + m.UserID
+	if q := props.State.Query().Encode(); q != "" {
+		u += "?" + q
+	}
+	return u
+}
+
+// roleChangeConfirm asks before someone becomes an owner, and before an owner
+// gives up the role themselves. Administrators can take the role back, so
+// they are not asked about the latter.
+func roleChangeConfirm(m TeamMemberView, props TeamProps) templ.Attributes {
+	switch {
+	case m.Role != model.RoleOwner:
+		return ui.ConfirmIf("role", model.RoleOwner, ui.ConfirmNeutral, "Make product owner", "Make owner",
+			"Make "+m.DisplayName+" a product owner? "+ownerRights)
+	case m.IsSelf && !props.IsAdmin:
+		return ui.Confirm(ui.ConfirmDanger, "Step down as owner", "Step down",
+			"Give up the owner role? You can no longer manage this product or its team. You cannot undo this yourself; only another owner can give the role back.")
+	}
+	return nil
+}
+
+// ownerRights explains what granting the owner role means.
+const ownerRights = "Owners have full control: they manage the settings and the team, including other owners, and can delete the product."
+
+func removeConfirm(m TeamMemberView) templ.Attributes {
+	if m.IsSelf {
+		return ui.Confirm(ui.ConfirmDanger, "Leave product", "Leave",
+			"Leave this product? You cannot add yourself again; an owner has to do it.")
+	}
+	return ui.Confirm(ui.ConfirmNeutral, "Remove member", "Remove", "Remove "+m.DisplayName+" from this product? They can be invited again.")
 }
 
 // DeleteProductConfirmation renders the delete product confirmation modal content.
@@ -522,11 +580,14 @@ templ DeleteProductConfirmation(productName, productID, csrfToken string) {
 	)
 }
 
+// roleOptions lists the product roles. Owner comes last so that the forms,
+// which start with the first option, never grant it by default.
 func roleOptions() []templates.SelectOption {
 	return []templates.SelectOption{
-		{Value: "developer", Label: "Developer"},
-		{Value: "tester", Label: "Tester"},
-		{Value: "viewer", Label: "Viewer"},
+		{Value: model.RoleDeveloper, Label: "Developer"},
+		{Value: model.RoleTester, Label: "Tester"},
+		{Value: model.RoleViewer, Label: "Viewer"},
+		{Value: model.RoleOwner, Label: "Owner"},
 	}
 }
 

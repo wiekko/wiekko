@@ -37,6 +37,17 @@ func Confirm(variant ConfirmVariant, title, label, message string) templ.Attribu
 	}
 }
 
+// ConfirmIf is Confirm for a form or field that needs the confirmation only
+// when the field called name has the given value, e.g. a role select when
+// "owner" is chosen. Fields inside the form that send requests of their own,
+// such as a search, do not inherit the question.
+func ConfirmIf(name, value string, variant ConfirmVariant, title, label, message string) templ.Attributes {
+	attrs := Confirm(variant, title, label, message)
+	attrs["data-confirm-if"] = name + "=" + value
+	attrs["hx-disinherit"] = "hx-confirm"
+	return attrs
+}
+
 // ItemName names an item in a confirmation message: its identifier, if it
 // has one, followed by its quoted title.
 func ItemName(identifier, title string) string {

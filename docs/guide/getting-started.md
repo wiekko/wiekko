@@ -61,8 +61,13 @@ If the administrator has enabled self-registration, people can also create an ac
 sign-in page (**Register**) and then be added to the product by you. With moderation enabled, such an
 account waits for an administrator's approval under `/admin/users` before it can sign in.
 
-To hand the product over, use **Transfer Ownership** next to a member. They become the owner and you
-become a developer.
+A product can have **several owners**, for example co-owners or a deputy. To add one, choose the role
+**Owner** when you add, invite or change a member; you stay an owner yourself. All owners have the same
+rights, so each of them can also change or remove the others, or step down. The last owner can do neither
+until someone else is an owner too.
+
+To hand your ownership over in one step, use **Transfer Ownership** next to a member. They become an owner
+and you become a developer. Any other owners stay.
 
 ## Describe the structure
 

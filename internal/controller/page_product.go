@@ -946,7 +946,9 @@ func (c *PageProductController) UpdateMemberRole(w http.ResponseWriter, r *http.
 	productID := r.PathValue("id")
 	targetUserID := r.PathValue("userId")
 
-	role := r.FormValue("role")
+	// Only the body: the query holds the table's view, whose role filter has
+	// the same name.
+	role := r.PostFormValue("role")
 	if role == "" {
 		http.Error(w, "role is required", http.StatusBadRequest)
 		return
@@ -957,20 +959,26 @@ func (c *PageProductController) UpdateMemberRole(w http.ResponseWriter, r *http.
 		return
 	}
 
-	_, callerRole, _ := c.loadProductWithRole(r, user, productID)
-	isOwnerOrAdmin := user.IsAdmin || callerRole == model.RoleOwner
-	members := c.buildTeamMembers(r, user, productID)
-
-	// Find the updated member row.
-	for _, m := range members {
-		if m.UserID == targetUserID {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_ = productpage.MemberRow(m, productID, isOwnerOrAdmin).Render(r.Context(), w)
-			return
-		}
+	// Owners who step down lose the controls of the whole page.
+	if targetUserID == user.ID && !user.IsAdmin {
+		w.Header().Set("HX-Redirect", "/products/"+productID+"/team")
+		w.WriteHeader(http.StatusOK)
+		return
 	}
+	c.renderTeamTable(w, r, user, productID)
+}
 
-	w.WriteHeader(http.StatusNoContent)
+// renderTeamTable answers a change to the team with the members table, in the
+// view the request's query describes.
+func (c *PageProductController) renderTeamTable(w http.ResponseWriter, r *http.Request, user *model.User, productID string) {
+	props, err := c.loadTeamProps(r, user, productID)
+	if err != nil {
+		http.Error(w, errorText(err), http.StatusUnprocessableEntity)
+		return
+	}
+	props.Fragment = true
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = productpage.TeamTableContent(props).Render(r.Context(), w)
 }
 
 // RemoveMember handles DELETE /products/{id}/team/members/{userId}.
@@ -984,7 +992,13 @@ func (c *PageProductController) RemoveMember(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	w.WriteHeader(http.StatusOK)
+	// Members who leave can no longer open the product.
+	if targetUserID == user.ID && !user.IsAdmin {
+		w.Header().Set("HX-Redirect", "/")
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	c.renderTeamTable(w, r, user, productID)
 }
 
 // TransferOwnership handles POST /products/{id}/team/transfer.
@@ -1212,6 +1226,13 @@ func (c *PageProductController) buildTeamMembers(r *http.Request, user *model.Us
 		requires2FA = p.TwoFactorRequired
 	}
 
+	owners := 0
+	for _, m := range members {
+		if m.Role == model.RoleOwner {
+			owners++
+		}
+	}
+
 	views := make([]productpage.TeamMemberView, 0, len(members))
 	for _, m := range members {
 		displayName := m.UserID
@@ -1227,7 +1248,8 @@ func (c *PageProductController) buildTeamMembers(r *http.Request, user *model.Us
 			DisplayName: displayName,
 			Username:    username,
 			Role:        m.Role,
-			IsOwner:     m.Role == model.RoleOwner,
+			IsSelf:      m.UserID == user.ID,
+			IsLastOwner: m.Role == model.RoleOwner && owners == 1,
 
 			MissingTwoFactor: missing2FA,
 		})

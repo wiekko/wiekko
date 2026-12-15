@@ -6,6 +6,8 @@
 //
 // - Requests from elements with hx-confirm (ui.Confirm) ask in the
 //   application's confirmation dialog instead of the browser's confirm().
+//   With data-confirm-if="name=value" (ui.ConfirmIf) they ask only while the
+//   field of that name has that value.
 // - Focus moves into an opened modal, Tab cycles inside it, Escape closes
 //   it, and focus returns to where it was when the modal closes.
 // - In a confirmation dialog (one with a [data-confirm-action] button),
@@ -115,13 +117,34 @@
   function resetValue(elt) {
     // A cancelled change to a field (e.g. a prefix rename) leaves the field
     // showing the value it had.
+    if (elt.tagName === "SELECT") {
+      Array.prototype.forEach.call(elt.options, function (option) {
+        option.selected = option.defaultSelected;
+      });
+      return;
+    }
     if ((elt.tagName === "INPUT" || elt.tagName === "TEXTAREA") && "defaultValue" in elt) {
       elt.value = elt.defaultValue;
     }
   }
 
+  // needsConfirm evaluates data-confirm-if on a field or a form around it.
+  function needsConfirm(elt) {
+    var condition = elt.getAttribute("data-confirm-if");
+    if (!condition) return true;
+    var split = condition.indexOf("=");
+    var name = condition.slice(0, split);
+    var field = elt.name === name ? elt : elt.querySelector('[name="' + name + '"]');
+    return !field || field.value === condition.slice(split + 1);
+  }
+
   document.addEventListener("htmx:confirm", function (evt) {
     var question = evt.detail.question;
+    if (question && !needsConfirm(evt.detail.elt)) {
+      evt.preventDefault();
+      evt.detail.issueRequest(true);
+      return;
+    }
     var tpl = document.getElementById("confirm-dialog-template");
     var container = document.getElementById("modal");
     if (!question || !tpl || !tpl.content || !container) return;

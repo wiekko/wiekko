@@ -24,6 +24,21 @@ func TestConfirmAttributes(t *testing.T) {
 	}
 }
 
+// TestConfirmIfAttributes: the condition modal.js evaluates, and no question
+// for the requests of fields inside the form.
+func TestConfirmIfAttributes(t *testing.T) {
+	attrs := ConfirmIf("role", "owner", ConfirmNeutral, "Make owner", "Make owner", "Really?")
+	for k, v := range map[string]string{
+		"hx-confirm":      "Really?",
+		"data-confirm-if": "role=owner",
+		"hx-disinherit":   "hx-confirm",
+	} {
+		if attrs[k] != v {
+			t.Errorf("%s = %v, want %q", k, attrs[k], v)
+		}
+	}
+}
+
 func TestItemName(t *testing.T) {
 	cases := []struct{ id, title, want string }{
 		{"FR-12", "Login", "FR-12 “Login”"},
