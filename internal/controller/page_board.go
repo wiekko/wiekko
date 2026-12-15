@@ -57,6 +57,9 @@ func (c *PageProductController) Board(w http.ResponseWriter, r *http.Request) {
 	}
 
 	prefixes := c.buildBacklogPrefixMap(r, user, productID)
+	surface := buildBoardSurface(productID, p, canMoveCards(user, role), canMoveInactive(user, role),
+		reqStatuses, defStatuses, backlogItems, defects, prefixes, "")
+	surface.LiveURL = "/products/" + productID + "/board"
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = productpage.BoardPage(productpage.BoardPageProps{
@@ -67,8 +70,7 @@ func (c *PageProductController) Board(w http.ResponseWriter, r *http.Request) {
 		DisplayName: user.DisplayName,
 		IsAdmin:     user.IsAdmin,
 		Product:     p,
-		Surface: buildBoardSurface(productID, p, canMoveCards(user, role), canMoveInactive(user, role),
-			reqStatuses, defStatuses, backlogItems, defects, prefixes, ""),
+		Surface:     surface,
 	}).Render(r.Context(), w)
 }
 
@@ -118,6 +120,7 @@ func (c *PageProductController) DefectsBoard(w http.ResponseWriter, r *http.Requ
 			Columns:     defColumns,
 			StrandedDef: strandedDef,
 			GroupPrefix: "defects",
+			LiveURL:     "/products/" + productID + "/defects/board",
 		},
 	}).Render(r.Context(), w)
 }

@@ -180,12 +180,20 @@ func run() int {
 		svc.Mail.Run(ctx)
 	}()
 
-	err = server.Run(ctx, cfg, handler)
+	// Receive the changes made through other server instances (FR-178).
+	listenDone := make(chan struct{})
+	go func() {
+		defer close(listenDone)
+		st.ListenForChanges(ctx)
+	}()
+
+	err = server.Run(ctx, cfg, handler, st.Changes.Close)
 	// Stop the background work before the deferred db.Close, also when the
 	// server failed: nothing may still be using the database when it closes.
 	stop()
 	<-mailDone
 	<-cleanupDone
+	<-listenDone
 	if err != nil {
 		slog.Error("server error", "err", err)
 		return 1

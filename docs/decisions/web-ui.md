@@ -98,6 +98,29 @@ board they came from — a status change is the same operation regardless of the
 planning lists reuse the same drag machinery with `data-move-field="sprint_id"`, so `board.js`
 stays one implementation.
 
+## Live updates are hints, not data (FR-178)
+
+Open boards follow changes made elsewhere. The audit trail already records every change of a product in
+the transaction that makes it, so `auditStore.Create` is the one place that raises a signal; a service
+that writes its audit entry needs nothing else. The signal goes to `live.Hub` after the commit and, on
+PostgreSQL, to other server instances with `NOTIFY`, which is transactional itself. `GET
+/products/{id}/events` passes it on to browsers as server-sent events.
+
+A signal names the product and the kind of item, nothing more. The browser then loads the page or tab
+the board came from again, and `board.js` takes over the cards. This keeps permission checks and
+rendering in one place and allows signals to be merged or lost: whenever the stream (re)opens, the board
+refreshes once. Anything that must not get lost has to be stored in the database.
+
+Considered and rejected: polling, which is either slow or wasteful; WebSockets, which need a library and
+offer a direction nobody uses; and sending rendered cards, which would need every viewer's permissions
+on the sending side.
+
+- The stream checks the session and the product access again before every event and every 25 seconds.
+- A refresh waits while a card is held or its move is being saved. It replaces the columns inside the
+  scroll boxes, so scroll positions and the selected tab stay.
+- `live.js` closes the stream while the page is hidden: over HTTP/1.1 a browser has only six connections
+  per server.
+
 ## Sprint planning requires owner role
 
 Assigning an item to a sprint is a full requirement update, which the service layer restricts to

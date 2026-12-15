@@ -7,12 +7,17 @@ import (
 	"database/sql"
 
 	"wiekko.net/internal/crypto"
+	"wiekko.net/internal/live"
 )
 
 // Store groups all data access interfaces.
 type Store struct {
 	// Tx runs several store calls as one transaction.
 	Tx Transactor
+	// Changes signals every committed change of a product (FR-178).
+	Changes *live.Hub
+
+	db *DB
 
 	User               UserStore
 	Session            SessionStore
@@ -48,8 +53,12 @@ type Store struct {
 // how the portable queries are adapted to the engine (see DB).
 func New(conn *sql.DB, dialect Dialect, keys *crypto.KeyRing) *Store {
 	db := NewDB(conn, dialect)
+	db.hub = live.NewHub()
+	db.instance = newInstanceID()
 	return &Store{
 		Tx:                 db,
+		Changes:            db.hub,
+		db:                 db,
 		User:               &userStore{db: db, keys: keys},
 		Session:            &sessionStore{db: db},
 		TwoFactor:          &twoFactorStore{db: db},

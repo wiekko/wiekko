@@ -458,8 +458,10 @@ func (c *PageProductController) buildSprintBoard(r *http.Request, user *model.Us
 	items, defects := c.loadSprintItems(r, user, p.ID, sprintID)
 	prefixes := c.buildBacklogPrefixMap(r, user, p.ID)
 
-	return buildBoardSurface(p.ID, p, canMoveCards(user, role), canMoveInactive(user, role),
+	surface := buildBoardSurface(p.ID, p, canMoveCards(user, role), canMoveInactive(user, role),
 		reqStatuses, defStatuses, items, defects, prefixes, "sprint")
+	surface.LiveURL = fmt.Sprintf("/products/%s/sprints/%s/tabs/board", p.ID, sprintID)
+	return surface
 }
 
 // buildSprintPlanning splits the product's open work into "not in any sprint"

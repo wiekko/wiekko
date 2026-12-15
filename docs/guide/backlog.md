@@ -76,6 +76,9 @@ All lists work the same way:
 
 The product's workflow mode decides how work is organised.
 
+Boards and the sprint planning lists stay current by themselves: what someone else, the API or the CLI
+changes appears within a few seconds, without reloading the page.
+
 ### Kanban
 
 **Board** shows all requirements, tasks and defects in one column per status. Drag a card to another

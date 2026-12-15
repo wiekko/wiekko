@@ -6,6 +6,7 @@ package service
 import (
 	"wiekko.net/internal/auth"
 	"wiekko.net/internal/config"
+	"wiekko.net/internal/live"
 	"wiekko.net/internal/mail"
 	"wiekko.net/internal/storage"
 	"wiekko.net/internal/store"
@@ -38,6 +39,8 @@ type Services struct {
 	Audit      *AuditService
 	Dashboard  *DashboardService
 	Spec       *SpecificationService
+	// Changes signals every committed change of a product to open pages.
+	Changes *live.Hub
 }
 
 // New creates the application service layer without mail: invitations are
@@ -139,7 +142,8 @@ func NewWithMail(st *store.Store, provider auth.Provider, cfg *config.Config, bl
 	}
 
 	return &Services{
-		Mail: mailer,
+		Changes: st.Changes,
+		Mail:    mailer,
 		Auth: &AuthService{
 			tx:             st.Tx,
 			users:          st.User,

@@ -18,7 +18,10 @@ const shutdownTimeout = 10 * time.Second
 
 // Run starts the HTTP server and blocks until ctx is cancelled, then performs
 // a graceful shutdown. It returns nil on clean shutdown.
-func Run(ctx context.Context, cfg *config.Config, handler http.Handler) error {
+//
+// onShutdown, if not nil, is called when the shutdown begins. It has to end
+// long-lived responses, which the shutdown would otherwise wait for.
+func Run(ctx context.Context, cfg *config.Config, handler http.Handler, onShutdown func()) error {
 	addr := net.JoinHostPort(cfg.Host, cfg.Port)
 
 	srv := &http.Server{
@@ -31,6 +34,10 @@ func Run(ctx context.Context, cfg *config.Config, handler http.Handler) error {
 		ReadTimeout:  5 * time.Minute,
 		WriteTimeout: 10 * time.Minute,
 		IdleTimeout:  120 * time.Second,
+	}
+
+	if onShutdown != nil {
+		srv.RegisterOnShutdown(onShutdown)
 	}
 
 	// Start listening in a goroutine.

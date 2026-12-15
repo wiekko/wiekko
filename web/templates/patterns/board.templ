@@ -14,13 +14,17 @@ import (
 // without page chrome, so the product board, the defects board and the sprint
 // detail's board tab all share one implementation.
 //
+// board.js keeps it current while the page is open (FR-178): the data-live
+// attributes name the product whose changes matter and where to load the
+// surface again.
+//
 // On tall screens it is a flex column that takes the height its page leaves
 // (UR-174): the board scrolls inside its own box, both ways, and the column
 // headers stick to the top of that box. Pages put it in a
 // TableViewPageClass root (or, in a tab, see BoardTabsPageClass), so the
 // breadcrumb and page header stay in view as well.
 templ BoardSurface(props templates.BoardSurfaceProps) {
-	<div class={ BoardSurfaceClass }>
+	<div class={ BoardSurfaceClass } data-live-product={ props.ProductID } data-live-url={ props.LiveURL }>
 		if props.Split {
 			@boardSplitTabs(props)
 		} else {
@@ -244,23 +248,25 @@ templ BoardEntityBadge(entityType string) {
 
 templ boardStranded(props templates.BoardSurfaceProps) {
 	if len(props.StrandedReq) > 0 || len(props.StrandedTask) > 0 || len(props.StrandedDef) > 0 {
-		@ui.Card() {
-			@ui.CardBody() {
-				<h3 class="text-sm font-semibold text-gray-700 dark:text-gray-200">Without status</h3>
-				<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">These cards have no status assigned and cannot sit in a column. Open them to assign one.</p>
-				<ul class="mt-3 space-y-1">
-					for _, card := range props.StrandedReq {
-						@boardStrandedItem(props.ProductID, card)
-					}
-					for _, card := range props.StrandedTask {
-						@boardStrandedItem(props.ProductID, card)
-					}
-					for _, card := range props.StrandedDef {
-						@boardStrandedItem(props.ProductID, card)
-					}
-				</ul>
+		<div data-board-stranded>
+			@ui.Card() {
+				@ui.CardBody() {
+					<h3 class="text-sm font-semibold text-gray-700 dark:text-gray-200">Without status</h3>
+					<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">These cards have no status assigned and cannot sit in a column. Open them to assign one.</p>
+					<ul class="mt-3 space-y-1">
+						for _, card := range props.StrandedReq {
+							@boardStrandedItem(props.ProductID, card)
+						}
+						for _, card := range props.StrandedTask {
+							@boardStrandedItem(props.ProductID, card)
+						}
+						for _, card := range props.StrandedDef {
+							@boardStrandedItem(props.ProductID, card)
+						}
+					</ul>
+				}
 			}
-		}
+		</div>
 	}
 }
 

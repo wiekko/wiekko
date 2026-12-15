@@ -93,6 +93,10 @@ func mountPages(mux *http.ServeMux, svc *service.Services, cookieSecure bool, ma
 	mux.Handle("DELETE /products/{id}", pageAuthed(http.HandlerFunc(productCtrl.DeleteProduct)))
 	mux.Handle("GET /products/{id}/delete/confirm", pageAuthed(http.HandlerFunc(productCtrl.DeleteProductConfirm)))
 
+	// Live event stream (FR-178).
+	liveCtrl := controller.NewPageLive(svc.Auth, svc.Product, svc.Changes)
+	mux.Handle("GET /products/{id}/events", pageAuthed(http.HandlerFunc(liveCtrl.Events)))
+
 	// Kanban board. The status moves are shared by every board surface
 	// (product board, defects board, sprint board) — a status change is the
 	// same product-scoped operation whichever one triggered it.

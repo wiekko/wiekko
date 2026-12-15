@@ -145,6 +145,10 @@ type BoardSurfaceProps struct {
 	// GroupPrefix namespaces the Sortable drag groups, so two boards on one
 	// page (board tab and planning tab) never accept each other's cards.
 	GroupPrefix string
+
+	// LiveURL is where the board is refreshed from when something changes
+	// elsewhere (FR-178): the page or tab that renders this surface.
+	LiveURL string
 }
 
 // BoardColumn represents one board column.

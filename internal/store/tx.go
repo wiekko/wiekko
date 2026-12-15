@@ -64,6 +64,10 @@ func (d *DB) InTx(ctx context.Context, fn func(ctx context.Context) error) (err 
 		}
 		if cerr := tx.Commit(); cerr != nil {
 			err = fmt.Errorf("commit transaction: %w", cerr)
+			return
+		}
+		for e := range tx.changes {
+			d.hub.Publish(e)
 		}
 	}()
 	return fn(context.WithValue(ctx, txKey{}, tx))

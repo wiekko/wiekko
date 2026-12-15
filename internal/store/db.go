@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"wiekko.net/internal/live"
 )
 
 // Dialect names the SQL engine behind a DB. Its values match the configured
@@ -51,6 +53,11 @@ func ParseDialect(driver string) (Dialect, error) {
 type DB struct {
 	db      *sql.DB
 	dialect Dialect
+
+	// hub receives the change signals (see signalChange); nil sends none.
+	hub *live.Hub
+	// instance tells our own notifications from those of other instances.
+	instance string
 }
 
 // NewDB wraps db for the given dialect.
@@ -120,6 +127,9 @@ func (d *DB) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) {
 type Tx struct {
 	tx      *sql.Tx
 	dialect Dialect
+	// changes are signalled once the transaction has committed (see
+	// signalChange).
+	changes map[live.Event]struct{}
 	// joined marks a Tx that runs inside an outer transaction it does not own.
 	joined bool
 }

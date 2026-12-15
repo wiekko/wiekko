@@ -8,11 +8,14 @@ import (
 	"database/sql"
 	"strings"
 
+	"wiekko.net/internal/live"
 	"wiekko.net/internal/model"
 )
 
 // AuditStore defines data access operations for the audit trail.
 type AuditStore interface {
+	// Create records an entry and signals the change to open pages once it is
+	// committed (FR-178).
 	Create(ctx context.Context, entry *model.AuditEntry) error
 	ListByEntity(ctx context.Context, entityType, entityID string) ([]*model.AuditEntry, error)
 	// List returns the entries matching f, newest first, paged by p.Limit and
@@ -77,7 +80,10 @@ func (s *auditStore) Create(ctx context.Context, entry *model.AuditEntry) error 
 		nullableText(entry.OldValue), nullableText(entry.NewValue),
 		entry.CreatedAt,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	return s.db.signalChange(ctx, live.Event{ProductID: entry.ProductID, EntityType: entry.EntityType})
 }
 
 func (s *auditStore) ListByEntity(ctx context.Context, entityType, entityID string) ([]*model.AuditEntry, error) {
