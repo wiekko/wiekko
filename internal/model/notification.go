@@ -10,6 +10,9 @@ const (
 	NotificationComment  = "comment"  // someone commented on the item
 )
 
+// NotificationKinds lists all kinds, in the order settings show them.
+var NotificationKinds = []string{NotificationAssigned, NotificationStatus, NotificationComment}
+
 // Notification tells a user what happened to one or, after a bulk operation,
 // several items of one type.
 type Notification struct {

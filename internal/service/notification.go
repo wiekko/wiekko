@@ -6,6 +6,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -170,6 +171,42 @@ func (s *NotificationService) markRead(ctx context.Context, f store.Notification
 	}
 	// The user's other pages show the count as well.
 	return n, s.notifications.Announce(ctx, f.UserID)
+}
+
+// Settings returns for every kind of notification whether the user gets it
+// (FR-126).
+func (s *NotificationService) Settings(ctx context.Context, user *model.User) (map[string]bool, error) {
+	muted, err := s.notifications.MutedKinds(ctx, user.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(model.NotificationKinds))
+	for _, kind := range model.NotificationKinds {
+		out[kind] = !slices.Contains(muted, kind)
+	}
+	return out, nil
+}
+
+// UpdateSettings switches the given kinds of notifications on or off, leaves
+// the others alone and returns all settings. Existing notifications stay.
+func (s *NotificationService) UpdateSettings(ctx context.Context, user *model.User, changes map[string]bool) (map[string]bool, error) {
+	for kind := range changes {
+		if !slices.Contains(model.NotificationKinds, kind) {
+			return nil, fmt.Errorf("unknown kind of notification %q", kind)
+		}
+	}
+	err := inTx(ctx, s.st.Tx, func(ctx context.Context) error {
+		for kind, on := range changes {
+			if err := s.notifications.SetMuted(ctx, user.ID, kind, !on); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.Settings(ctx, user)
 }
 
 // DeleteExpired deletes notifications older than NotificationRetention.

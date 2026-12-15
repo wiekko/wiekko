@@ -127,6 +127,10 @@ check mark does so without opening it. **Mark all as read** clears the number on
 open, new notifications also pop up for a few seconds. Notifications are kept for 90 days. They disappear
 earlier when their item is deleted or you leave the product.
 
+Under **Notifications** in your [profile](getting-started.md#your-own-account) you switch each of the three
+kinds on or off: assignments, status changes and new comments. All are on at first, and the setting applies
+to all products. A kind that is off creates no new notifications; the ones you already have stay.
+
 ## Roles
 
 What you can do in a product depends on your role in it. Each role includes everything the roles below it

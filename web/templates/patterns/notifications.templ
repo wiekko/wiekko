@@ -93,7 +93,7 @@ templ NotificationPanel(items []*service.NotificationView, unread, total int) {
 // NotificationEntry renders one notification of a list. Marking it as read
 // renders the list again into target; query is added to that request.
 templ NotificationEntry(n *service.NotificationView, query, target, swap string) {
-	<li class={ "flex items-start gap-2 px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-700/50", templ.KV("bg-indigo-50/60 dark:bg-indigo-900/20", n.ReadAt == "") }>
+	<li class={ "relative flex items-start gap-2 px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-700/50", templ.KV("bg-indigo-50/60 dark:bg-indigo-900/20", n.ReadAt == "") }>
 		<a href={ templ.SafeURL("/notifications/" + n.ID) } class="flex min-w-0 flex-1 items-start gap-3 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500">
 			<span class="mt-0.5 shrink-0 text-gray-400 dark:text-gray-500">
 				@ui.Icon(notificationIcon(n.Kind), "sm")

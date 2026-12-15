@@ -4,6 +4,8 @@
 package user
 
 import (
+	"strconv"
+
 	"wiekko.net/web/templates"
 	layout "wiekko.net/web/templates/layout"
 	"wiekko.net/web/templates/ui"
@@ -20,6 +22,8 @@ type ProfileProps struct {
 	// SoleOwnerOf lists the products that keep the user from deleting their
 	// account: they have no other active owner (DF-14).
 	SoleOwnerOf []*model.Product
+	// Notifications says for each kind whether the user gets it (FR-126).
+	Notifications map[string]bool
 }
 
 templ ProfilePage(props ProfileProps) {
@@ -49,6 +53,21 @@ templ ProfilePage(props ProfileProps) {
 			@PasswordCard("", false)
 			<!-- Two-factor authentication -->
 			@TwoFactorCard(props.TwoFactor)
+			<!-- Notifications -->
+			<div id="notifications" class="scroll-mt-6">
+				@ui.Card() {
+					@ui.CardHeader("Notifications") {
+					}
+					@ui.CardBody() {
+						<p class="text-sm text-gray-500 dark:text-gray-400">What you are notified about, in all products. Changes are saved at once and do not affect notifications you already have.</p>
+						<div class="mt-4 space-y-4">
+							for _, kind := range model.NotificationKinds {
+								@NotificationSwitch(kind, props.Notifications[kind])
+							}
+						</div>
+					}
+				}
+			</div>
 			<!-- Theme preference -->
 			@ui.Card() {
 				@ui.CardHeader("Theme") {
@@ -151,6 +170,39 @@ templ ProfileCard(user *model.User, feedback string) {
 				</form>
 			}
 		}
+	</div>
+}
+
+var notificationSwitchTexts = map[string][2]string{
+	model.NotificationAssigned: {"Assignments", "Someone assigns you to a requirement, task or defect."},
+	model.NotificationStatus:   {"Status changes", "Someone changes the status of an item that concerns you."},
+	model.NotificationComment:  {"New comments", "Someone comments on an item that concerns you."},
+}
+
+// NotificationSwitch switches one kind of notification on or off. Returned as
+// fragment after each change; htmx keeps the focus by the button's ID.
+templ NotificationSwitch(kind string, on bool) {
+	{{ id := "notify-" + kind }}
+	<div id={ id + "-row" } class="flex items-center justify-between gap-4">
+		<div>
+			<p id={ id + "-label" } class="text-sm font-medium text-gray-900 dark:text-gray-100">{ notificationSwitchTexts[kind][0] }</p>
+			<p id={ id + "-hint" } class="text-sm text-gray-500 dark:text-gray-400">{ notificationSwitchTexts[kind][1] }</p>
+		</div>
+		<button
+			type="button"
+			id={ id }
+			role="switch"
+			aria-labelledby={ id + "-label" }
+			aria-describedby={ id + "-hint" }
+			aria-checked={ strconv.FormatBool(on) }
+			class={ "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 dark:focus:ring-offset-gray-900", templ.KV("bg-indigo-600", on), templ.KV("bg-gray-200 dark:bg-gray-700", !on) }
+			hx-patch="/user/profile/notifications"
+			hx-vals={ `{"kind":"` + kind + `","value":"` + strconv.FormatBool(!on) + `"}` }
+			hx-target={ "#" + id + "-row" }
+			hx-swap="outerHTML"
+		>
+			<span class={ "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition-transform dark:bg-gray-200", templ.KV("translate-x-5", on), templ.KV("translate-x-0", !on) }></span>
+		</button>
 	</div>
 }
 

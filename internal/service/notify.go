@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -28,7 +29,8 @@ type happening struct {
 	entityType, entityID string
 	detail               string
 	// recipients are the users to notify; nil stands for everyone the item
-	// concerns. The actor is never notified.
+	// concerns. Never notified are the actor and those who switched the kind
+	// off (FR-126).
 	recipients []string
 }
 
@@ -46,6 +48,13 @@ func (n *notifier) notify(ctx context.Context, h happening) error {
 	}
 	for _, userID := range recipients {
 		if userID == h.actorID {
+			continue
+		}
+		muted, err := n.notifications.MutedKinds(ctx, userID)
+		if err != nil {
+			return fmt.Errorf("read notification settings: %w", err)
+		}
+		if slices.Contains(muted, h.kind) {
 			continue
 		}
 		if err := n.notifyUser(ctx, userID, h); err != nil {

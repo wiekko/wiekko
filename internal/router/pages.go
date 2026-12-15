@@ -17,7 +17,7 @@ func mountPages(mux *http.ServeMux, svc *service.Services, cookieSecure bool, ma
 	resetCtrl := controller.NewPagePasswordReset(svc.PasswordReset)
 	dashCtrl := controller.NewPageDashboard(svc.Dashboard, svc.Setting)
 	adminCtrl := controller.NewPageAdmin(svc.User, svc.Setting, svc.Invitation, svc.TwoFactor, svc.Audit, svc.Product)
-	userCtrl := controller.NewPageUser(svc.User, svc.PAT, svc.TwoFactor, svc.Product).WithPublicURL(publicURL)
+	userCtrl := controller.NewPageUser(svc.User, svc.PAT, svc.TwoFactor, svc.Product, svc.Notification).WithPublicURL(publicURL)
 	productCtrl := controller.NewPageProduct(svc.Product, svc.Dashboard, svc.Setting, svc.User, svc.Invitation, svc.Milestone, svc.Component, svc.Testing, svc.Backlog, svc.Category, svc.Constraint, svc.Discussion, svc.Audit, maxUploadBytes).WithBulk(svc.Bulk)
 	productCtrl.UseDocuments(svc.Document)
 	upload := pageUpload(productCtrl)
@@ -44,6 +44,7 @@ func mountPages(mux *http.ServeMux, svc *service.Services, cookieSecure bool, ma
 	// User pages.
 	mux.Handle("GET /user/profile", pageAuthed(http.HandlerFunc(userCtrl.Profile)))
 	mux.Handle("POST /user/profile", pageAuthed(http.HandlerFunc(userCtrl.UpdateProfile)))
+	mux.Handle("PATCH /user/profile/notifications", pageAuthed(http.HandlerFunc(userCtrl.UpdateNotifications)))
 	mux.Handle("POST /user/profile/password", pageAuthed(http.HandlerFunc(userCtrl.ChangePassword)))
 	mux.Handle("POST /user/profile/delete", pageAuthed(http.HandlerFunc(userCtrl.RequestDeletion)))
 	mux.Handle("GET /user/2fa/setup", pageAuthed(http.HandlerFunc(userCtrl.TwoFactorSetupPage)))

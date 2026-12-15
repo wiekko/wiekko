@@ -137,6 +137,9 @@ from `/notifications/unread`.
   notification covers exactly the items that were changed. It is announced once, at the end.
 - Items are named when the list is shown, not when the notification is written, so a renamed item appears
   under its current title. The name of the new status is stored, as it says what happened.
+- Users can switch kinds off (FR-126). Only what is off is stored, so a new kind starts switched on for
+  everyone. It is applied when notifying, not when listing: switching a kind back on does not bring back
+  what happened in between.
 - Opening a notification is a `GET` that marks it as read. This keeps it an ordinary link, which can be
   opened in a new tab.
 - The newest notification a browser tab knows is kept in its `sessionStorage`. What arrives between two
@@ -150,4 +153,4 @@ drag on owner-or-admin, unlike the board, which developers can also use.
 
 ## Settings pages use auto-save (UC-65)
 
-Product settings (statuses, environments, pyramid levels) and admin instance settings use auto-save on change. Entity create/edit forms use explicit submit buttons. This distinction is reflected in the form patterns used on each page.
+Product settings (statuses, environments, pyramid levels), admin instance settings and the notification settings in the profile use auto-save on change. Entity create/edit forms use explicit submit buttons. This distinction is reflected in the form patterns used on each page.

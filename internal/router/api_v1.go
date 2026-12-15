@@ -89,6 +89,9 @@ func mountAPIv1(mux *http.ServeMux, svc *service.Services, cookieSecure bool) ma
 	api.authed("POST /user/me/notifications/read", need(access.W(access.Account)), csrf(http.HandlerFunc(notificationCtrl.MarkAllRead)))
 	api.authed("POST /user/me/notifications/{id}/read", need(access.W(access.Account)), csrf(http.HandlerFunc(notificationCtrl.MarkRead)))
 
+	api.authed("GET /user/me/notification-settings", need(access.R(access.Account)), http.HandlerFunc(notificationCtrl.Settings))
+	api.authed("PATCH /user/me/notification-settings", need(access.W(access.Account)), csrf(http.HandlerFunc(notificationCtrl.UpdateSettings)))
+
 	api.authed("GET /user/me/tokens", need(access.R(access.Account)), http.HandlerFunc(patCtrl.List))
 	api.authed("POST /user/me/tokens", need(access.W(access.Account)), csrf(http.HandlerFunc(patCtrl.Create)))
 	api.authed("DELETE /user/me/tokens/{id}", need(access.W(access.Account)), csrf(http.HandlerFunc(patCtrl.Revoke)))

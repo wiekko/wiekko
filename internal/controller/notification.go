@@ -90,6 +90,39 @@ func (c *NotificationController) MarkAllRead(w http.ResponseWriter, r *http.Requ
 	httputil.JSON(w, http.StatusOK, map[string]any{"marked": n})
 }
 
+// Settings handles GET /user/me/notification-settings (FR-126).
+func (c *NotificationController) Settings(w http.ResponseWriter, r *http.Request) {
+	settings, err := c.notifications.Settings(r.Context(), middleware.UserFromContext(r.Context()))
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	httputil.JSON(w, http.StatusOK, settings)
+}
+
+// UpdateSettings handles PATCH /user/me/notification-settings. Kinds the body
+// does not name stay as they are.
+func (c *NotificationController) UpdateSettings(w http.ResponseWriter, r *http.Request) {
+	var req map[string]*bool
+	if !httputil.DecodeJSON(w, r, &req) {
+		return
+	}
+	changes := make(map[string]bool, len(req))
+	for kind, on := range req {
+		if on == nil {
+			httputil.Error(w, http.StatusBadRequest, "REQUEST_FAILED", "each setting must be true or false")
+			return
+		}
+		changes[kind] = *on
+	}
+	settings, err := c.notifications.UpdateSettings(r.Context(), middleware.UserFromContext(r.Context()), changes)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	httputil.JSON(w, http.StatusOK, settings)
+}
+
 func notificationToJSON(n *service.NotificationView) map[string]any {
 	items := make([]map[string]any, 0, len(n.Items))
 	for _, i := range n.Items {

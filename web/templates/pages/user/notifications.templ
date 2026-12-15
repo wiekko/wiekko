@@ -55,6 +55,7 @@ templ NotificationList(props NotificationListProps) {
 				<h1 class="text-2xl font-bold text-gray-900 dark:text-gray-100">Notifications</h1>
 				<p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
 					Assignments, status changes and comments on items you created, are assigned to or commented on. Kept for { fmt.Sprint(int(service.NotificationRetention.Hours() / 24)) } days.
+					<a href="/user/profile#notifications" class="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400">Choose what you are notified about</a>
 				</p>
 			</div>
 			if props.Unread > 0 {

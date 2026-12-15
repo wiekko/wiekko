@@ -25,14 +25,16 @@ type PageUserController struct {
 	pat       *service.PATService
 	twoFactor *service.TwoFactorService
 	product   *service.ProductService
+	// notifications holds the settings the profile page shows (FR-126).
+	notifications *service.NotificationService
 	// publicURL is the configured address of the server; empty: the one the
 	// request used.
 	publicURL string
 }
 
 // NewPageUser creates a PageUserController.
-func NewPageUser(user *service.UserService, pat *service.PATService, twoFactor *service.TwoFactorService, product *service.ProductService) *PageUserController {
-	return &PageUserController{user: user, pat: pat, twoFactor: twoFactor, product: product}
+func NewPageUser(user *service.UserService, pat *service.PATService, twoFactor *service.TwoFactorService, product *service.ProductService, notifications *service.NotificationService) *PageUserController {
+	return &PageUserController{user: user, pat: pat, twoFactor: twoFactor, product: product, notifications: notifications}
 }
 
 // WithPublicURL sets the server address the API Tokens page tells the CLI to
@@ -60,6 +62,11 @@ func (c *PageUserController) Profile(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, errorText(err), http.StatusInternalServerError)
 		return
 	}
+	notifications, err := c.notifications.Settings(r.Context(), user)
+	if err != nil {
+		http.Error(w, errorText(err), http.StatusInternalServerError)
+		return
+	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = userpage.ProfilePage(userpage.ProfileProps{
@@ -72,6 +79,8 @@ func (c *PageUserController) Profile(w http.ResponseWriter, r *http.Request) {
 		User:        user,
 		TwoFactor:   c.twoFactorCard(r, user, false),
 		SoleOwnerOf: soleOwnerOf,
+
+		Notifications: notifications,
 	}).Render(r.Context(), w)
 }
 
@@ -96,6 +105,20 @@ func (c *PageUserController) UpdateProfile(w http.ResponseWriter, r *http.Reques
 	_ = userpage.ProfileCard(updated, "Profile updated successfully.").Render(r.Context(), w)
 	// OOB swap to update the header display name.
 	_ = userpage.HeaderUserInfoOOB(updated.DisplayName).Render(r.Context(), w)
+}
+
+// UpdateNotifications handles PATCH /user/profile/notifications: it switches
+// one kind of notification on or off (auto-save, UC-65) and renders its switch.
+func (c *PageUserController) UpdateNotifications(w http.ResponseWriter, r *http.Request) {
+	kind := r.FormValue("kind")
+	settings, err := c.notifications.UpdateSettings(r.Context(), middleware.UserFromContext(r.Context()),
+		map[string]bool{kind: r.FormValue("value") == "true"})
+	if err != nil {
+		http.Error(w, errorText(err), http.StatusUnprocessableEntity)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = userpage.NotificationSwitch(kind, settings[kind]).Render(r.Context(), w)
 }
 
 // ChangePassword handles POST /user/profile/password.

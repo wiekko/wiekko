@@ -253,6 +253,10 @@ account is deleted), `entity_type`, `items` with `id`, `identifier` and `title`,
 name of the new status, for the kind `status`), `created_at` and `read_at` (`null` while unread). After a
 bulk operation it is about several items. Lists then name the first three; the single notification names all.
 
+`GET /api/v1/user/me/notification-settings` tells which kinds you get:
+`{"assigned": true, "status": true, "comment": true}`. `PATCH` the same address to switch some on or off; kinds
+you leave out stay as they are. This affects new notifications only.
+
 ### Deleting and locking accounts
 
 - `POST /api/v1/user/me/delete` is refused with `400 DELETION_FAILED` while you are the only active

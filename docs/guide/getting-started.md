@@ -93,6 +93,6 @@ The structure can grow over time; nothing else depends on it being complete.
 
 Under your user menu:
 
-- **Profile** (`/user/profile`): display name, email address, password, theme, two-factor authentication,
-  and a request to delete your account.
+- **Profile** (`/user/profile`): display name, email address, password, two-factor authentication,
+  [notifications](concepts.md#notifications), theme, and a request to delete your account.
 - **API Tokens** (`/user/tokens`): personal access tokens for the [CLI](../cli/setup.md).

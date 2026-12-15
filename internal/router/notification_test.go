@@ -469,3 +469,95 @@ func TestNotificationAPI(t *testing.T) {
 		}
 	})
 }
+
+// Users switch kinds of notifications off and on, for themselves only
+// (FR-126).
+func TestNotificationSettings(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, driver string, db *sql.DB) {
+		e := newNotifyEnv(t, driver, db)
+		const api = "/api/v1/user/me/notification-settings"
+		pid := e.product.ID
+		call := func(who, method, path, contentType, body string) (int, string) {
+			t.Helper()
+			req, err := http.NewRequest(method, e.srv.URL+path, strings.NewReader(body))
+			e.ok(err)
+			req.AddCookie(e.cookies[who])
+			_, csrf, err := e.svc.Auth.ValidateSession(e.ctx, e.cookies[who].Value)
+			e.ok(err)
+			req.Header.Set("X-CSRF-Token", csrf)
+			req.Header.Set("Content-Type", contentType)
+			resp, err := e.client().Do(req)
+			e.ok(err)
+			return resp.StatusCode, readBody(t, resp)
+		}
+		patch := func(body string) (int, string) {
+			t.Helper()
+			return call("bo", http.MethodPatch, api, "application/json", body)
+		}
+		// everything makes one notification of each kind for Bo.
+		done, open := e.status("Done"), e.status("New")
+		everything := func() {
+			t.Helper()
+			id := e.task("ada", "Owls")
+			_, err := e.svc.Backlog.UpdateRequirement(e.ctx, e.users["ada"], pid, id, service.UpdateRequirementInput{StatusID: &open})
+			e.ok(err)
+			e.ok(e.svc.Backlog.AssignRequirement(e.ctx, e.users["ada"], pid, id, e.users["bo"].ID))
+			e.comment("ada", "task", id)
+			_, err = e.svc.Backlog.UpdateRequirement(e.ctx, e.users["ada"], pid, id, service.UpdateRequirementInput{StatusID: &done})
+			e.ok(err)
+		}
+
+		if _, body := e.do("bo", "", http.MethodGet, api); !strings.Contains(body, `{"assigned":true,"comment":true,"status":true}`) {
+			t.Errorf("defaults: %s", body)
+		}
+		everything()
+		e.expect(map[string]string{"bo": "status,comment,assigned"})
+
+		if code, body := patch(`{"comment":false}`); code != http.StatusOK || !strings.Contains(body, `{"assigned":true,"comment":false,"status":true}`) {
+			t.Errorf("comments off: %d %s", code, body)
+		}
+		if n := len(e.list("bo")); n != 3 {
+			t.Errorf("switching a kind off left %d of 3 notifications", n)
+		}
+		everything()
+		e.expect(map[string]string{"bo": "status,assigned"})
+
+		// The profile page switches one kind at a time.
+		code, body := call("bo", http.MethodPatch, "/user/profile/notifications", "application/x-www-form-urlencoded", "kind=assigned&value=false")
+		if code != http.StatusOK || !strings.Contains(body, `aria-checked="false"`) || !strings.Contains(body, `&#34;value&#34;:&#34;true&#34;`) {
+			t.Errorf("switch: %d %s", code, body)
+		}
+		if _, body := e.do("bo", "", http.MethodGet, "/user/profile"); strings.Count(body, `id="notify-`) != 12 ||
+			strings.Count(body, `aria-checked="false"`) != 2 {
+			t.Error("the profile does not show the settings")
+		}
+		everything()
+		e.expect(map[string]string{"bo": "status"})
+
+		// Bulk operations respect it, and others are not affected.
+		_, err := e.svc.Bulk.Apply(e.ctx, e.users["ada"], service.BulkRequest{
+			ProductID: pid, Kind: "task", Action: service.BulkAssign, Value: e.users["bo"].ID, IDs: []string{e.task("ada", "A"), e.task("ada", "B")},
+		})
+		e.ok(err)
+		e.expect(nil)
+		id := e.task("ada", "Cy's")
+		e.ok(e.svc.Backlog.AssignRequirement(e.ctx, e.users["ada"], pid, id, e.users["cy"].ID))
+		e.expect(map[string]string{"cy": "assigned"})
+
+		if code, _ := patch(`{"assigned":true,"comment":true}`); code != http.StatusOK {
+			t.Errorf("on again: %d", code)
+		}
+		everything()
+		e.expect(map[string]string{"bo": "status,comment,assigned"})
+
+		// A request with a mistake changes nothing.
+		for _, bad := range []string{`{"status":false,"nonsense":true}`, `{"status":null}`, `{"status":"off"}`} {
+			if code, body := patch(bad); code != http.StatusBadRequest {
+				t.Errorf("%s: %d %s", bad, code, body)
+			}
+		}
+		if s, err := e.svc.Notification.Settings(e.ctx, e.users["bo"]); err != nil || !s["status"] {
+			t.Errorf("after bad requests: %v, %v", s, err)
+		}
+	})
+}

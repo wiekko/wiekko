@@ -40,6 +40,11 @@ type NotificationStore interface {
 	// how many there were.
 	MarkRead(ctx context.Context, f NotificationFilter) (int64, error)
 
+	// MutedKinds returns the kinds the user has switched off (FR-126).
+	MutedKinds(ctx context.Context, userID string) ([]string, error)
+	// SetMuted switches a kind off or back on for the user.
+	SetMuted(ctx context.Context, userID, kind string, muted bool) error
+
 	// DeleteByItem removes an item from all notifications, and deletes those
 	// that were about nothing else.
 	DeleteByItem(ctx context.Context, entityID string) error
@@ -134,7 +139,7 @@ func (s *notificationStore) Recipients(ctx context.Context, productID, entityTyp
 		actorID, productID, entityID, entityID, entityType, entityID, entityType, entityID)
 }
 
-// ids runs a query for a single column of IDs.
+// ids runs a query for a single column of IDs or other text.
 func (s *notificationStore) ids(ctx context.Context, query string, args ...any) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -251,6 +256,19 @@ func (s *notificationStore) MarkRead(ctx context.Context, f NotificationFilter) 
 		return 0, err
 	}
 	return res.RowsAffected()
+}
+
+func (s *notificationStore) MutedKinds(ctx context.Context, userID string) ([]string, error) {
+	return s.ids(ctx, `SELECT kind FROM notification_mutes WHERE user_id = ?`, userID)
+}
+
+func (s *notificationStore) SetMuted(ctx context.Context, userID, kind string, muted bool) error {
+	query := `DELETE FROM notification_mutes WHERE user_id = ? AND kind = ?`
+	if muted {
+		query = `INSERT INTO notification_mutes (user_id, kind) VALUES (?, ?) ON CONFLICT (user_id, kind) DO NOTHING`
+	}
+	_, err := s.db.ExecContext(ctx, query, userID, kind)
+	return err
 }
 
 func (s *notificationStore) DeleteByItem(ctx context.Context, entityID string) error {
