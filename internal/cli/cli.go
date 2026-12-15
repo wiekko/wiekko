@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 
 	"wiekko.net/internal/buildinfo"
 	"wiekko.net/internal/cli/config"
@@ -64,7 +65,7 @@ type globals struct {
 
 func (g *globals) bind(fs *flag.FlagSet) {
 	fs.StringVar(&g.server, "server", g.server, "Wiekko server URL (env "+config.EnvServer+")")
-	fs.StringVar(&g.product, "product", g.product, "product ID (env "+config.EnvProduct+")")
+	fs.StringVar(&g.product, "product", g.product, "product: an alias from "+config.RepoFileName+" or an ID (env "+config.EnvProduct+")")
 	fs.StringVar(&g.output, "output", g.output, "output format: table, md or json (env "+config.EnvOutput+")")
 	fs.StringVar(&g.output, "o", g.output, "shorthand for --output")
 	fs.BoolVar(&g.allowHTTP, "allow-http", g.allowHTTP, "allow plain HTTP to non-local servers (env "+config.EnvAllowHTTP+")")
@@ -78,7 +79,7 @@ type app struct {
 	settings *config.Settings
 	format   output.Format
 
-	warnedTokenDestination bool
+	warnTokenOnce *sync.Once // shared by the copies sessionFor makes
 }
 
 type command struct {
@@ -101,6 +102,7 @@ func commands() []*command {
 		logoutCommand(),
 		whoamiCommand(),
 		initCommand(),
+		productGroup(),
 		apiCommand(),
 		contextCommand(),
 		requirementGroup("req", "requirements and tasks", ""),
@@ -123,7 +125,7 @@ func commands() []*command {
 // Run executes the CLI with args (without the program name) and returns the
 // process exit code.
 func Run(ctx context.Context, args []string, io IO) int {
-	a := &app{io: io}
+	a := &app{io: io, warnTokenOnce: &sync.Once{}}
 
 	// Global flags may precede the command name.
 	top := flag.NewFlagSet("wiekko", flag.ContinueOnError)
@@ -273,6 +275,9 @@ func (a *app) setup() error {
 // newClient returns an API client for the resolved server. withToken requires
 // credentials and fails with a hint to log in when there are none.
 func (a *app) newClient(withToken bool) (*client.Client, error) {
+	if err := a.settings.ProductErr; err != nil {
+		return nil, usageErr(err)
+	}
 	if withToken {
 		a.warnTokenDestination()
 	}
@@ -287,12 +292,13 @@ func (a *app) newClient(withToken bool) (*client.Client, error) {
 // the server should be set next to the token there.
 func (a *app) warnTokenDestination() {
 	s := a.settings
-	if a.warnedTokenDestination || s.TokenSource != config.EnvToken || s.RepoFile == "" || s.ServerSource != s.RepoFile {
+	if s.TokenSource != config.EnvToken || s.RepoFile == "" || s.ServerSource != s.RepoFile {
 		return
 	}
-	a.warnedTokenDestination = true
-	fmt.Fprintf(a.io.Stderr, "wiekko: warning: sending the token from %s to %s, the server named in %s. Set %s as well, so that a changed file cannot redirect the token.\n",
-		config.EnvToken, s.Server, s.RepoFile, config.EnvServer)
+	a.warnTokenOnce.Do(func() {
+		fmt.Fprintf(a.io.Stderr, "wiekko: warning: sending the token from %s to %s, the server named in %s. Set %s as well, so that a changed file cannot redirect the token.\n",
+			config.EnvToken, s.Server, s.RepoFile, config.EnvServer)
+	})
 }
 
 func (a *app) clientFor(server, token string, withToken bool) (*client.Client, error) {
@@ -315,6 +321,9 @@ func (a *app) clientFor(server, token string, withToken bool) (*client.Client, e
 	}
 	// Checked after client.New so an unusable server URL is reported first.
 	if withToken && token == "" {
+		if a.settings.EnvTokenWithheld {
+			return nil, usageErr(fmt.Errorf("not logged in to %s: run `wiekko login --server %s` (%s is only sent to the default product's server)", c.Server(), c.Server(), config.EnvToken))
+		}
 		return nil, usageErr(fmt.Errorf("not logged in to %s: run `wiekko login` or set %s", c.Server(), config.EnvToken))
 	}
 	return c, nil
@@ -322,6 +331,9 @@ func (a *app) clientFor(server, token string, withToken bool) (*client.Client, e
 
 // requireProduct returns the resolved product ID or a usage error.
 func (a *app) requireProduct() (string, error) {
+	if err := a.settings.ProductErr; err != nil {
+		return "", usageErr(err)
+	}
 	if a.settings.Product == "" {
 		return "", usageErr(fmt.Errorf("no product configured: pass --product, set %s, or run `wiekko init`", config.EnvProduct))
 	}
@@ -400,7 +412,7 @@ func (a *app) usage(w io.Writer) {
 	b.WriteString("  help         show help for a command, e.g. `wiekko help req show`\n\n")
 	b.WriteString("Global flags:\n")
 	b.WriteString("  --server URL     Wiekko server (env WIEKKO_SERVER, .wiekko.json)\n")
-	b.WriteString("  --product ID     product (env WIEKKO_PRODUCT, .wiekko.json)\n")
+	b.WriteString("  --product P      product alias or ID (env WIEKKO_PRODUCT, .wiekko.json)\n")
 	b.WriteString("  -o, --output F   table, md or json (env WIEKKO_OUTPUT)\n")
 	b.WriteString("  --allow-http     allow plain HTTP to non-local servers\n\n")
 	b.WriteString("Credentials come from WIEKKO_TOKEN or `wiekko login`.\n")

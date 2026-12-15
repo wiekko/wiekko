@@ -26,7 +26,7 @@ func mcpCommand() *command {
 			// fatal here: they are reported on each tool call, where the
 			// agent sees them, instead of killing the server before the
 			// client can show anything.
-			return mcp.Serve(ctx, mcp.Options{NewSession: a.session, ReadOnly: readOnly}, a.io.Stdin, a.io.Stdout)
+			return mcp.Serve(ctx, mcp.Options{NewSession: a.sessionFor, Products: a.configuredProducts, ReadOnly: readOnly}, a.io.Stdin, a.io.Stdout)
 		},
 	}
 }

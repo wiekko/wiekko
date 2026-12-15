@@ -15,12 +15,14 @@ import (
 	"bytes"
 	"context"
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"strings"
 	"sync/atomic"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"wiekko.net/internal/buildinfo"
@@ -35,7 +37,10 @@ type Options struct {
 	// NewSession returns a fresh ops session for one tool call. A session
 	// caches lookups (statuses, categories, …); creating one per call keeps a
 	// long-running server from serving stale names.
-	NewSession func() (*ops.Session, error)
+	// product is the alias or ID named in the call, "" for the default.
+	NewSession func(product string) (*ops.Session, error)
+	// Products lists the products configured for the repository.
+	Products func() []ops.ConfiguredProduct
 	// ReadOnly leaves out every tool that changes data. The server still
 	// enforces the token user's role on each write; this is the extra guard
 	// for agents that should only read.
@@ -59,6 +64,7 @@ func New(opts Options) *sdk.Server {
 		Capabilities: &sdk.ServerCapabilities{},
 	})
 	h := &handlers{newSession: opts.NewSession}
+	registerProductsTool(s, opts.Products)
 	registerReadTools(s, h)
 	if !opts.ReadOnly {
 		registerWriteTools(s, h)
@@ -98,7 +104,52 @@ type nopWriteCloser struct{ io.Writer }
 func (nopWriteCloser) Close() error { return nil }
 
 type handlers struct {
-	newSession func() (*ops.Session, error)
+	newSession func(product string) (*ops.Session, error)
+}
+
+// productInput is the parameter every tool except list_products has in
+// addition to its own input. It is added to the generated schema rather than
+// to each input struct: the operations work on a session, which already
+// belongs to one product.
+type productInput struct {
+	Product string `json:"product"`
+}
+
+// inputSchema is the schema of In plus the product parameter.
+func inputSchema[In any]() *jsonschema.Schema {
+	schema, err := jsonschema.For[In](nil)
+	if err != nil {
+		panic(fmt.Sprintf("mcp: input schema: %v", err)) // a programming error, as in sdk.AddTool
+	}
+	if schema.Properties == nil {
+		schema.Properties = map[string]*jsonschema.Schema{}
+	}
+	if _, ok := schema.Properties["product"]; ok {
+		panic("mcp: a tool input must not have its own product field")
+	}
+	schema.Properties["product"] = &jsonschema.Schema{
+		Type:        "string",
+		Description: "product to work on: an alias from list_products, or a product ID; omit for the default product",
+	}
+	schema.PropertyOrder = append(schema.PropertyOrder, "product")
+	return schema
+}
+
+// registerProductsTool registers list_products, which reads the repository's
+// configuration and needs no session.
+func registerProductsTool(s *sdk.Server, products func() []ops.ConfiguredProduct) {
+	sdk.AddTool(s, &sdk.Tool{
+		Name: "list_products", Title: "Configured products",
+		Description: "Products this repository is configured for, with the aliases the other tools take as `product`.",
+		Annotations: &sdk.ToolAnnotations{Title: "Configured products", ReadOnlyHint: true, IdempotentHint: true},
+	}, func(context.Context, *sdk.CallToolRequest, struct{}) (*sdk.CallToolResult, Items[ops.ConfiguredProduct], error) {
+		items := products()
+		var b bytes.Buffer
+		if err := render.ConfiguredProducts(&b, output.Markdown, items); err != nil {
+			return nil, Items[ops.ConfiguredProduct]{}, err
+		}
+		return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: b.String()}}}, Items[ops.ConfiguredProduct]{Items: items}, nil
+	})
 }
 
 // Items wraps list results: structured tool output must be a JSON object.
@@ -136,10 +187,16 @@ func addTool[In, Out any](s *sdk.Server, h *handlers, name, title, desc string, 
 	run func(ctx context.Context, sess *ops.Session, in In) (Out, func(io.Writer) error, error)) {
 	t := true
 	ann.OpenWorldHint = &t // talks to a remote server
-	sdk.AddTool(s, &sdk.Tool{Name: name, Title: title, Description: desc, Annotations: ann},
-		func(ctx context.Context, _ *sdk.CallToolRequest, in In) (*sdk.CallToolResult, Out, error) {
+	sdk.AddTool(s, &sdk.Tool{Name: name, Title: title, Description: desc, Annotations: ann, InputSchema: inputSchema[In]()},
+		func(ctx context.Context, req *sdk.CallToolRequest, in In) (*sdk.CallToolResult, Out, error) {
 			var zero Out
-			sess, err := h.newSession()
+			var p productInput
+			if len(req.Params.Arguments) > 0 {
+				if err := json.Unmarshal(req.Params.Arguments, &p); err != nil {
+					return nil, zero, err
+				}
+			}
+			sess, err := h.newSession(p.Product)
 			if err != nil {
 				return nil, zero, toolError(err)
 			}

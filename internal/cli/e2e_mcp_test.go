@@ -116,7 +116,7 @@ func generic(t *testing.T, v any) any {
 var readTools = []string{
 	"campaign_status", "export_specification", "get_capability", "get_constraint", "get_context", "get_defect", "get_requirement",
 	"get_structure", "get_test_case", "list_constraints", "list_defects", "list_requirements", "list_test_cases",
-	"list_documents", "get_document", "document_revisions", "document_diff", "list_campaigns", "get_campaign",
+	"list_documents", "get_document", "document_revisions", "document_diff", "list_campaigns", "get_campaign", "list_products",
 }
 
 var writeTools = []string{"add_comment", "create_backlog_item", "update_backlog_item", "create_defect", "set_defect_status", "set_requirement_status",

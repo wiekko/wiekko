@@ -21,7 +21,7 @@ server shipped in the first release rather than later.
 
 ## Configuration in JSON, tokens never in the repository
 
-The repository file `.wiekko.json` holds only the server and product and is meant to be committed. Tokens
+The repository file `.wiekko.json` holds only servers and products and is meant to be committed. Tokens
 live in the user configuration file (mode 0600) or in `WIEKKO_TOKEN`. JSON keeps the CLI free of
 dependencies; TOML can be added later as a second decoder for the same structure if JSON proves
 impractical.
@@ -29,6 +29,21 @@ impractical.
 There is no `--token` flag, since a token on the command line leaks through shell history and process
 listings; `wiekko login` reads it from a hidden prompt or stdin. Password login is not offered: the CLI
 authenticates with personal access tokens only (SC-32).
+
+## Several products: aliases, not remotes
+
+A repository can hold several products (FR-175). They get short aliases in `.wiekko.json`, managed by
+`wiekko product`. Git's `remote` was the model, but the name would promise synchronisation and need a
+second flag; an alias names a product, and `--product` already existed.
+
+- The default stays in the top-level `server` and `product`. Older CLIs read only these and keep working.
+- `--product` is the only way to choose. References such as `client:DF-17` were left out: every command
+  would have to parse them and refuse a mix of products. They can be added later.
+- Every MCP tool has a `product` parameter instead of there being a "current product" to switch, since
+  hidden state would let an agent write to the wrong product.
+- An alias may be on another server. `WIEKKO_TOKEN` never follows it there, and an alias on another server
+  than an explicitly set one is an error. Otherwise a changed file could redirect a CI job's token.
+- An unknown alias is an error that lists the known ones, never a silent fallback to the default.
 
 ## Plain HTTP only to the local machine
 

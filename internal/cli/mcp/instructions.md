@@ -13,6 +13,10 @@ components and capabilities, test cases, testing campaigns and defects.
   messages and code comments. Test cases are referenced by short ID (first 8
   characters of the ID, shown in lists) or by their test identifier.
   Capabilities are referenced by name.
+- The repository may be configured for several products, e.g. a server and its
+  client: `list_products` shows their aliases. Every other tool takes an
+  optional `product` (an alias) and uses the default product without it.
+  Identifiers are only unique within a product.
 - To write or refresh a spec document in the repository, use
   `export_specification` and save its text as is; compare its `sha256` with
   the file's to see whether the file is out of date.

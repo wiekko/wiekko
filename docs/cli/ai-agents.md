@@ -28,6 +28,11 @@ This does two things on top of `wiekko init` (an existing `.wiekko.json` is kept
 - appends the agent guide (`wiekko agent-guide`) to `CLAUDE.md` if that exists, otherwise to
   `AGENTS.md`, once.
 
+If the repository is [configured for several products](setup.md#several-products-in-one-repository), one
+MCP server serves them all: `list_products` shows the aliases, and every other tool takes an optional
+`product`. Without it, a tool uses the default product, or the one given in `.mcp.json` with
+`wiekko mcp --product <alias>`.
+
 The MCP server uses the same configuration and token as the CLI, so nothing else is needed. If the
 configuration or token is missing, the server still starts and every tool call returns the reason
 (e.g. "run `wiekko login`"), which the agent can pass on to you.

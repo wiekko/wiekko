@@ -283,3 +283,12 @@ type BacklogCounts struct {
 	OpenTasks        int `json:"open_tasks"`
 	Coarse           int `json:"coarse"` // open items that still need refinement
 }
+
+// ConfiguredProduct is a product the repository is configured for (FR-175).
+type ConfiguredProduct struct {
+	Alias   string `json:"alias,omitempty"`
+	ID      string `json:"id"`
+	Server  string `json:"server,omitempty"`
+	Default bool   `json:"default" jsonschema:"the default product in .wiekko.json"`
+	InUse   bool   `json:"in_use" jsonschema:"the product used when a command or tool call names none"`
+}

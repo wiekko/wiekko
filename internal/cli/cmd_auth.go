@@ -23,6 +23,9 @@ func loginCommand() *command {
 			if len(args) > 0 {
 				return usageErr(fmt.Errorf("login takes no arguments; the token is read from stdin"))
 			}
+			if err := a.settings.ProductErr; err != nil {
+				return usageErr(err)
+			}
 			server := a.settings.Server
 			if server == "" {
 				return usageErr(fmt.Errorf("no server configured: pass --server, set %s, or add it to %s", config.EnvServer, config.RepoFileName))
@@ -54,7 +57,7 @@ func loginCommand() *command {
 			if err := config.SaveUser(a.settings.UserFile, a.settings.User); err != nil {
 				return fmt.Errorf("save credentials: %w", err)
 			}
-			if a.io.Getenv(config.EnvToken) != "" {
+			if a.io.Getenv(config.EnvToken) != "" && !a.settings.EnvTokenWithheld {
 				fmt.Fprintf(a.io.Stderr, "warning: %s is set and takes precedence over the stored token\n", config.EnvToken)
 			}
 			return output.Record(a.io.Stdout, a.format, "Logged in", []output.Field{
@@ -100,6 +103,9 @@ func logoutCommand() *command {
 		run: func(_ context.Context, a *app, args []string) error {
 			if len(args) > 0 {
 				return usageErr(fmt.Errorf("logout takes no arguments"))
+			}
+			if err := a.settings.ProductErr; err != nil {
+				return usageErr(err)
 			}
 			if a.settings.Server == "" {
 				return usageErr(fmt.Errorf("no server configured: pass --server or set %s", config.EnvServer))

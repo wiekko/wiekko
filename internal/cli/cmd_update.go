@@ -178,7 +178,7 @@ func (a *app) checkServerSupports(ctx context.Context, target *update.Release) e
 	if a.settings.Server == "" {
 		return nil
 	}
-	c, err := a.newClient(false)
+	c, err := a.clientFor(a.settings.Server, "", false) // whatever product is named
 	if err != nil {
 		return nil
 	}

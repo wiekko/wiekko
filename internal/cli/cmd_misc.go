@@ -104,7 +104,7 @@ func initCommand() *command {
 			// up agents in an already initialized repository is the common case.
 			keep := exists && !force && agents
 			if exists && !force && !agents {
-				return usageErr(fmt.Errorf("%s already exists (use --force to overwrite)", path))
+				return usageErr(fmt.Errorf("%s already exists (use --force to replace its default product, or `wiekko product add` for a further one)", path))
 			}
 
 			fields := []output.Field{}
@@ -122,7 +122,12 @@ func initCommand() *command {
 				if err != nil {
 					return err
 				}
-				repo := &config.Repo{Server: c.Server(), Product: product.ID}
+				// Overwriting replaces the default product; aliases stay.
+				repo := &config.Repo{}
+				if found, old, err := config.FindRepo(target); err == nil && found == path {
+					repo = old
+				}
+				repo.SetDefault(c.Server(), product.ID)
 				if err := config.WriteRepo(path, repo); err != nil {
 					return fmt.Errorf("write %s: %w", path, err)
 				}
@@ -165,7 +170,12 @@ func (a *app) pickProduct(ctx context.Context, c *client.Client) (*client.Produc
 		}
 		return p, nil
 	}
+	return a.chooseProduct(ctx, c, "choose one with --product")
+}
 
+// chooseProduct returns the only visible product, or asks the user to choose
+// on a terminal; hint says how to choose without one.
+func (a *app) chooseProduct(ctx context.Context, c *client.Client, hint string) (*client.Product, error) {
 	products, err := c.Products(ctx)
 	if err != nil {
 		return nil, err
@@ -183,7 +193,7 @@ func (a *app) pickProduct(ctx context.Context, c *client.Client) (*client.Produc
 		fmt.Fprintf(&list, "  %d) %s  (%s)\n", i+1, p.Name, p.ID)
 	}
 	if !a.io.StdinIsTTY {
-		return nil, usageErr(fmt.Errorf("several products are available; choose one with --product:\n%s", strings.TrimRight(list.String(), "\n")))
+		return nil, usageErr(fmt.Errorf("several products are available; %s:\n%s", hint, strings.TrimRight(list.String(), "\n")))
 	}
 	fmt.Fprintf(a.io.Stderr, "Products:\n%sSelect a product [1-%d]: ", list.String(), len(products))
 	line, err := bufio.NewReader(a.io.Stdin).ReadString('\n')

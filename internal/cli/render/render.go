@@ -459,6 +459,21 @@ func Campaigns(w io.Writer, f output.Format, items []ops.CampaignView) error {
 	return table(w, f, "No testing campaigns.", []string{"Name", "Status", "Verdict", "Results", "Planned", "ID"}, rows)
 }
 
+// ConfiguredProducts renders the products named in .wiekko.json (FR-175).
+func ConfiguredProducts(w io.Writer, f output.Format, items []ops.ConfiguredProduct) error {
+	mark := func(b bool) string {
+		if b {
+			return "yes"
+		}
+		return ""
+	}
+	rows := make([][]string, 0, len(items))
+	for _, p := range items {
+		rows = append(rows, []string{dash(p.Alias), mark(p.Default), mark(p.InUse), p.ID, dash(p.Server)})
+	}
+	return table(w, f, "No products configured.", []string{"Alias", "Default", "In use", "Product ID", "Server"}, rows)
+}
+
 // CampaignDetail renders a campaign with every result (DF-8).
 func CampaignDetail(w io.Writer, c *ops.CampaignDetail) error {
 	var d doc

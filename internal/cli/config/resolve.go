@@ -4,6 +4,7 @@
 package config
 
 import (
+	"fmt"
 	"strings"
 )
 
@@ -27,7 +28,17 @@ type Settings struct {
 	Output        string
 	AllowHTTP     bool
 
+	// ProductErr says why the product asked for cannot be used: an unknown
+	// alias, or one on another server than the one set explicitly. Product is
+	// empty then. It is not returned by Resolve so that commands that need no
+	// product, e.g. those that repair the aliases, still run.
+	ProductErr error
+	// EnvTokenWithheld is set when WIEKKO_TOKEN is not used because an alias
+	// led to another server than the default one.
+	EnvTokenWithheld bool
+
 	RepoFile string // path of the .wiekko.json in effect; "" if none
+	Repo     *Repo  // its content; nil if none
 	UserFile string // path of the user config file (may not exist yet)
 	User     *User  // loaded user config, for commands that modify it
 }
@@ -52,7 +63,7 @@ func Resolve(cwd string, getenv func(string) string, o Overrides) (*Settings, er
 	if err != nil {
 		return nil, err
 	}
-	s.RepoFile = repoFile
+	s.RepoFile, s.Repo = repoFile, repo
 
 	set := func(dst, src *string, value, source string) {
 		if value != "" {
@@ -72,10 +83,15 @@ func Resolve(cwd string, getenv func(string) string, o Overrides) (*Settings, er
 	set(&s.Server, &s.ServerSource, o.Server, "--server")
 	set(&s.Product, &s.ProductSource, o.Product, "--product")
 	set(&s.Output, &outputSource, o.Output, "--output")
+	s.resolveAlias()
 
 	s.AllowHTTP = o.AllowHTTP || Truthy(getenv(EnvAllowHTTP))
 
-	if t := getenv(EnvToken); t != "" {
+	envToken := getenv(EnvToken)
+	if s.EnvTokenWithheld = s.EnvTokenWithheld && envToken != ""; s.EnvTokenWithheld {
+		envToken = ""
+	}
+	if t := envToken; t != "" {
 		s.Token, s.TokenSource = t, EnvToken
 	} else if s.Server != "" {
 		if t := s.User.Token(s.Server); t != "" {
@@ -83,6 +99,38 @@ func Resolve(cwd string, getenv func(string) string, o Overrides) (*Settings, er
 		}
 	}
 	return s, nil
+}
+
+// resolveAlias replaces an alias given by flag or environment with its
+// product and, unless a server was set explicitly, its server. Without
+// aliases in the repository every value is taken as an ID.
+func (s *Settings) resolveAlias() {
+	if s.Repo == nil || len(s.Repo.Products) == 0 || s.Product == "" ||
+		s.ProductSource == s.RepoFile || IsProductID(s.Product) {
+		return
+	}
+	name, p, err := s.Repo.Lookup(s.Product)
+	if err != nil {
+		s.Product, s.ProductErr = "", err
+		return
+	}
+	s.Product, s.ProductSource = p.Product, fmt.Sprintf("%s, alias %s", s.ProductSource, name)
+	if s.Repo.Products[name].Server == "" {
+		return // follows whatever server is in effect, like the default product
+	}
+	if s.Server != "" && s.ServerSource != s.RepoFile {
+		// An explicit server pins where the token goes (see
+		// docs/cli/ci-integration.md); the file must not override it.
+		if !SameServer(p.Server, s.Server) {
+			s.Product = ""
+			s.ProductErr = fmt.Errorf("product %q is on %s, but %s sets the server to %s", name, p.Server, s.ServerSource, s.Server)
+		}
+		return
+	}
+	// WIEKKO_TOKEN belongs to the default server; it never follows an alias
+	// to another one.
+	s.EnvTokenWithheld = !SameServer(p.Server, s.Repo.Server)
+	s.Server, s.ServerSource = p.Server, s.RepoFile
 }
 
 // Truthy reports whether an environment variable value means "on" (1, true,

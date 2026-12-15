@@ -41,8 +41,11 @@ const (
 // Repo is the content of .wiekko.json. Unknown fields are ignored so an older
 // CLI can read a file written for a newer one.
 type Repo struct {
+	// Server and Product are the default, used when no product is named.
 	Server  string `json:"server,omitempty"`
 	Product string `json:"product,omitempty"`
+	// Products maps aliases to products, for repositories with several.
+	Products map[string]RepoProduct `json:"products,omitempty"`
 }
 
 // FindRepo looks for .wiekko.json in dir and its parents. It returns the path

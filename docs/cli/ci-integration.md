@@ -40,7 +40,7 @@ Each status change is recorded in the result history with the token's user, the 
    was created with.
 3. **Check the mapping** before wiring CI: `go test -json ./... | wiekko utest --dry-run` shows how each test maps to a test case and what would change.
 4. **Install the CLI** in the job with the install script (see [Setup](setup.md#installing)), pinned to a version so a new release never changes a build unannounced: `curl -fsSL https://wiekko.net/install.sh | WIEKKO_VERSION=v1.0.0 sh`. As root (most CI containers) it installs into `/usr/local/bin`, otherwise into `~/.local/bin`, which may need adding to the job's `PATH`. The update notice stays off in CI.
-5. **Configure the job** with `WIEKKO_SERVER`, `WIEKKO_PRODUCT` and the secret `WIEKKO_TOKEN`. The product may come from a committed `.wiekko.json` instead (see [Setup](setup.md#configuration)), but set the server in the job: the token goes to whatever server is configured, and a branch that changes the file must not be able to send it elsewhere. The CLI prints a warning when it sends `WIEKKO_TOKEN` to a server taken from `.wiekko.json`.
+5. **Configure the job** with `WIEKKO_SERVER`, `WIEKKO_PRODUCT` and the secret `WIEKKO_TOKEN`. The product may be an alias, or come from a committed `.wiekko.json` instead (see [Setup](setup.md#configuration)), but set the server in the job: the token goes to whatever server is configured, and a branch that changes the file must not be able to send it elsewhere. The CLI prints a warning when it sends `WIEKKO_TOKEN` to a server taken from `.wiekko.json`.
 
 ## Options
 

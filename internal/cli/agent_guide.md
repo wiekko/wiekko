@@ -22,7 +22,7 @@ reads are available as tools: `get_context`, `get_requirement`,
 `list_requirements`, `get_constraint`, `list_constraints`, `get_structure`,
 `get_capability`, `list_defects`, `get_defect`, `list_test_cases`,
 `get_test_case`, `campaign_status`, `list_campaigns`, `get_campaign`,
-`list_documents`, `get_document`, `document_revisions` and `document_diff`. Unless the server runs with
+`list_products`, `list_documents`, `get_document`, `document_revisions` and `document_diff`. Unless the server runs with
 `--read-only`, the writes below are tools too: `set_requirement_status`,
 `set_defect_status`, `create_backlog_item`, `update_backlog_item` (e.g. new text or a new
 parent), `set_archived`, `create_defect`, `update_defect`, `add_comment`, `create_test_case`,
@@ -42,6 +42,15 @@ Prefer the tools over the CLI.
   shown in lists) or by their test identifier, e.g. the Go test function name.
 - Capabilities are referenced by name.
 
+### Several products in one repository
+
+`.wiekko.json` can name more than one product, e.g. a server and its client.
+`wiekko product list` shows their aliases (MCP: `list_products`). Every
+command takes `--product <alias>`, and every MCP tool a `product` parameter;
+without one, the default product is used. Identifiers are only unique within a
+product: `DF-17` in the default product and in another one are different
+items, so name the product when you mention an item of a non-default one.
+
 ### Commands
 
 | Command | Purpose |
@@ -56,6 +65,7 @@ Prefer the tools over the CLI.
 | `wiekko test list [--automatic]` / `test show <test identifier>` | Test cases and their results |
 | `wiekko campaign status` | Active testing campaign: verdict and failing tests |
 | `wiekko campaign list` / `campaign show [name]` | All campaigns; one campaign (default: the active one) with every result |
+| `wiekko product list` / `product add <alias> [<product ID>]` / `product default <alias>` / `product remove <alias>` | Products this repository is configured for, see below; changes only `.wiekko.json` |
 | `wiekko export [--tasks] [--documents DIR]` | The whole specification as one Markdown document; with `--documents`, each current document's content as a file |
 | `wiekko api [METHOD] <path>` | Raw REST call for anything else (`{product}` is replaced) |
 

@@ -101,11 +101,59 @@ This writes `.wiekko.json` at the repository root (or into `--dir`) with the ser
 
 The product comes from `--product` if given; if you are a member of only one product, that one is used;
 otherwise `init` lists the products and asks. Without a terminal it fails and lists the choices instead,
-so pass `--product` in scripts. `--force` overwrites an existing file, and `--agents` additionally sets
+so pass `--product` in scripts. `--force` replaces the default product in an existing file, and `--agents` additionally sets
 up AI agents (see [AI agents](ai-agents.md)).
 
 Commit `.wiekko.json`: it never contains a token, and every command run anywhere in the repository finds
 it by walking up from the current directory.
+
+### Several products in one repository
+
+A repository can hold the code of more than one product, e.g. a server and a client. Give each an alias:
+
+```sh
+wiekko product add server <product id>
+wiekko product add client <product id>
+wiekko product list
+```
+
+```json
+{
+  "server": "https://wiekko.example.com",
+  "product": "<server's product id>",
+  "products": {
+    "client": {"product": "<client's product id>"},
+    "server": {"product": "<server's product id>"}
+  }
+}
+```
+
+Every command then takes an alias for `--product` (and `WIEKKO_PRODUCT`):
+
+```sh
+wiekko defect create --product client --title "Wrong time zone in the list"
+wiekko doc show DOC-3 --product client
+```
+
+Without `--product`, commands use the default: the `product` at the top of the file, which `init` sets and
+`wiekko product default client` changes. Identifiers such as `DF-17` are only unique within a product, so a
+command always works on one product and `DF-17` alone means the default product's.
+
+`product add` without an ID lets you choose from the products you are a member of. Aliases ignore case.
+`product remove` removes only the alias. None of these commands changes anything on the server.
+
+A product on another server is added with `--server`:
+
+```sh
+wiekko login --server https://other.example.com
+wiekko product add partner <product id> --server https://other.example.com
+```
+
+`--product partner` then uses that server and the token stored for it. `WIEKKO_TOKEN` is never sent there:
+it belongs to the default product's server. If `WIEKKO_SERVER` or `--server` names a different server than the
+alias, the command fails instead of overriding either.
+
+CLI versions before 1.2 ignore the aliases and work with the default product.
 
 ## Configuration
 
@@ -119,7 +167,7 @@ Each setting is taken from the first source that has it, in this order:
 | Setting | Flag | Environment | `.wiekko.json` | User configuration |
 |---|---|---|---|---|
 | Server URL | `--server` | `WIEKKO_SERVER` | `server` | — |
-| Product ID | `--product` | `WIEKKO_PRODUCT` | `product` | — |
+| Product (alias or ID) | `--product` | `WIEKKO_PRODUCT` | `product`, aliases in `products` | — |
 | Output format | `-o`, `--output` | `WIEKKO_OUTPUT` | — | `output` |
 | Token | — | `WIEKKO_TOKEN` | — | stored per server by `login` |
 | Plain HTTP | `--allow-http` | `WIEKKO_ALLOW_HTTP` | — | — |
@@ -149,6 +197,7 @@ loopback address), so a token never crosses the network unencrypted. `--allow-ht
 |---|---|
 | `login`, `logout`, `whoami` | Manage the stored token, show what is in effect |
 | `init` | Write `.wiekko.json`; with `--agents`, set up AI agents |
+| `product` | Aliases for [several products](#several-products-in-one-repository) in `.wiekko.json`: `list`, `add`, `default`, `remove` |
 | `version` | Client version and, if a server is configured, the server version |
 | `update` | Install the latest or a given release, see [Updating](#updating) |
 | `context` | Product briefing: structure, constraints, work in progress, defects, testing status |

@@ -30,6 +30,21 @@ func (a *app) session() (*ops.Session, error) {
 	return ops.NewSession(c, productID), nil
 }
 
+// sessionFor is session for a product named in an MCP tool call; empty means
+// the one the server was started with.
+func (a *app) sessionFor(product string) (*ops.Session, error) {
+	product = strings.TrimSpace(product)
+	if product == "" {
+		return a.session()
+	}
+	b := *a
+	b.globals.product = product
+	if err := b.setup(); err != nil {
+		return nil, err
+	}
+	return b.session()
+}
+
 // emit writes a view as JSON, or through its text renderer.
 func (a *app) emit(view any, text func(w io.Writer, f output.Format) error) error {
 	if a.format == output.JSON {
