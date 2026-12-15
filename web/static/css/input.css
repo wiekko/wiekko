@@ -25,6 +25,7 @@
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   --animate-toast: toast 4s ease-in-out forwards;
+  --animate-toast-long: toast 8s ease-in-out forwards;
 }
 
 @keyframes toast {

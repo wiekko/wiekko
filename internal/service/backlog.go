@@ -39,6 +39,7 @@ type BacklogService struct {
 	comments ownerPurger
 	retester campaignRetester
 	audit    store.AuditStore
+	notifier *notifier
 	authz    *Authorizer
 	owns     *ownership
 }
@@ -246,7 +247,7 @@ func (s *BacklogService) UpdateRequirement(ctx context.Context, user *model.User
 		}
 
 		now := time.Now().UTC().Format(time.RFC3339)
-		previousParentID := r.ParentID
+		previousParentID, previousStatusID := r.ParentID, r.StatusID
 		if input.StatusID != nil {
 			r.StatusID = *input.StatusID
 		}
@@ -313,6 +314,9 @@ func (s *BacklogService) UpdateRequirement(ctx context.Context, user *model.User
 				ID: uuid.New().String(), ProductID: r.ProductID, EntityType: r.Kind, EntityID: r.ID,
 				UserID: user.ID, Action: "update", CreatedAt: now,
 			}); err != nil {
+				return err
+			}
+			if err := s.notifyStatus(ctx, user, r.ProductID, r.Kind, r.ID, previousStatusID, r.StatusID); err != nil {
 				return err
 			}
 			return s.applyRequirementArchive(ctx, user, r, input.Archived, r.ParentID != previousParentID, now)
@@ -901,6 +905,9 @@ func (s *BacklogService) UpdateDefect(ctx context.Context, user *model.User, pro
 			}); err != nil {
 				return err
 			}
+			if err := s.notifyStatus(ctx, user, d.ProductID, model.OwnerTypeDefect, d.ID, previousStatusID, d.StatusID); err != nil {
+				return err
+			}
 			return s.applyDefectArchive(ctx, user, d, input.Archived, now)
 		})
 		if err != nil {
@@ -1210,7 +1217,33 @@ func (s *BacklogService) changeAssignee(ctx context.Context, user *model.User, r
 		}
 		entry.Action, entry.OldValue = AuditActionUnassign, targetUserID
 	}
-	return s.audit.Create(ctx, entry)
+	if err := s.audit.Create(ctx, entry); err != nil || !assign {
+		return err
+	}
+	return s.notifier.notify(ctx, happening{
+		productID: t.productID, actorID: user.ID, kind: model.NotificationAssigned,
+		entityType: t.kind, entityID: t.id, recipients: []string{targetUserID},
+	})
+}
+
+// notifyStatus tells everyone an item concerns that its status changed
+// (FR-125).
+func (s *BacklogService) notifyStatus(ctx context.Context, user *model.User, productID, kind, id, from, to string) error {
+	if from == to || s.notifier == nil {
+		return nil
+	}
+	name := ""
+	if to != "" {
+		st, err := s.statuses.GetByID(ctx, to)
+		if err != nil {
+			return fmt.Errorf("read new status: %w", err)
+		}
+		name = st.Name
+	}
+	return s.notifier.notify(ctx, happening{
+		productID: productID, actorID: user.ID, kind: model.NotificationStatus,
+		entityType: kind, entityID: id, detail: name,
+	})
 }
 
 // History of assignments (UR-171): the assignee's user ID is the value, which

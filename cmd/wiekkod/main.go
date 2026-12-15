@@ -169,7 +169,7 @@ func run() int {
 	cleanupDone := make(chan struct{})
 	go func() {
 		defer close(cleanupDone)
-		cleanup(ctx, st)
+		cleanup(ctx, st, svc.Notification)
 	}()
 
 	// Deliver queued emails (password resets) in the background; on shutdown
@@ -297,8 +297,9 @@ func generateBootstrapPassword() (string, error) {
 	return string(b), nil
 }
 
-// cleanup deletes expired sessions and password reset links periodically.
-func cleanup(ctx context.Context, st *store.Store) {
+// cleanup periodically deletes expired sessions and password reset links, and
+// old notifications.
+func cleanup(ctx context.Context, st *store.Store, notifications *service.NotificationService) {
 	ticker := time.NewTicker(15 * time.Minute)
 	defer ticker.Stop()
 	for {
@@ -311,6 +312,9 @@ func cleanup(ctx context.Context, st *store.Store) {
 			}
 			if err := st.PasswordReset.DeleteExpired(context.Background()); err != nil {
 				slog.Error("password reset link cleanup failed", "err", err)
+			}
+			if err := notifications.DeleteExpired(context.Background()); err != nil {
+				slog.Error("notification cleanup failed", "err", err)
 			}
 		}
 	}

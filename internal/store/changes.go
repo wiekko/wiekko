@@ -20,6 +20,7 @@ import (
 
 // Change signals (FR-178). Every audit entry raises one, because the trail
 // already records each change of a product in the transaction that makes it.
+// New notifications raise one for their recipient (FR-125).
 // Subscribers of this process get it from the hub once that transaction has
 // committed. On Postgres it also goes out as a NOTIFY, for the subscribers of
 // other server instances on the same database.
@@ -37,7 +38,7 @@ const (
 
 // signalChange raises e: at the commit if ctx carries a transaction, else now.
 func (d *DB) signalChange(ctx context.Context, e live.Event) error {
-	if d.hub == nil || e.ProductID == "" {
+	if d.hub == nil || (e.ProductID == "" && e.UserID == "") {
 		return nil
 	}
 	tx := txFrom(ctx)
@@ -53,7 +54,7 @@ func (d *DB) signalChange(ctx context.Context, e live.Event) error {
 	if d.dialect == Postgres {
 		// Postgres delivers it when the transaction commits, and drops it
 		// when that rolls back.
-		payload := strings.Join([]string{d.instance, e.ProductID, e.EntityType}, " ")
+		payload := strings.Join([]string{d.instance, e.ProductID, e.UserID, e.EntityType}, " ")
 		if _, err := d.ExecContext(ctx, `SELECT pg_notify(?, ?)`, changesChannel, payload); err != nil {
 			return fmt.Errorf("signal change: %w", err)
 		}
@@ -67,11 +68,11 @@ func (d *DB) signalChange(ctx context.Context, e live.Event) error {
 // receive publishes a notification unless it is one of our own, which the hub
 // has had since the commit.
 func (d *DB) receive(payload string) {
-	parts := strings.SplitN(payload, " ", 3)
-	if len(parts) != 3 || parts[0] == d.instance {
+	parts := strings.Split(payload, " ")
+	if len(parts) != 4 || parts[0] == d.instance {
 		return
 	}
-	d.hub.Publish(live.Event{ProductID: parts[1], EntityType: parts[2]})
+	d.hub.Publish(live.Event{ProductID: parts[1], UserID: parts[2], EntityType: parts[3]})
 }
 
 // newInstanceID identifies this process in the notifications it sends.

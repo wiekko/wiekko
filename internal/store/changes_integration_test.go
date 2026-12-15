@@ -51,7 +51,7 @@ func TestAuditSignalsOnCommit(t *testing.T) {
 		st := New(db, Dialect(driver), nil)
 		ctx := context.Background()
 		pid := uuid.New().String()
-		sub := st.Changes.Subscribe(pid)
+		sub := st.Changes.Subscribe("", pid)
 		defer sub.Close()
 
 		if err := st.Tx.InTx(ctx, func(ctx context.Context) error {
@@ -97,7 +97,7 @@ func TestListenForChangesOfOtherInstances(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		pid := uuid.New().String()
-		sub := peer.Changes.Subscribe(pid)
+		sub := peer.Changes.Subscribe("", pid)
 		defer sub.Close()
 
 		done := make(chan struct{})

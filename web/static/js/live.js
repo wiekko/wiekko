@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Jesco Freund (daemotron)
 // SPDX-License-Identifier: EUPL-1.2
 
-// Keeps a live event stream open while the page shows something that follows
-// changes made elsewhere (FR-178), marked with data-live-product.
+// Keeps a live event stream open on every signed-in page, recognized by the
+// bell in its header, for the user's notifications (FR-125). While the page
+// shows something that follows the changes of a product (FR-178), marked with
+// data-live-product, the same stream covers those.
 //
 // Every signal becomes a "wiekko:live" event on document, with
 // detail = {types: [...], resync: bool}. resync means anything may have
@@ -21,6 +23,8 @@
   var retryTimer = null;
   var retryDelay = RETRY_MIN_MS;
   var ended = false;
+  var current = ""; // product the stream covers
+  var denied = {}; // products the user cannot see
 
   function announce(detail) {
     document.dispatchEvent(new CustomEvent("wiekko:live", { detail: detail }));
@@ -34,11 +38,19 @@
   }
 
   function open() {
-    if (source || retryTimer || ended || document.hidden) return;
+    if (ended || document.hidden) return;
     var el = document.querySelector("[data-live-product]");
-    if (!el) return;
+    if (!el && !document.getElementById("notification-bell")) return;
+    var product = el ? el.dataset.liveProduct : "";
+    if (denied[product]) product = "";
+    if (source || retryTimer) {
+      // Only a product the stream does not cover yet is worth a new one.
+      if (!product || product === current) return;
+      close();
+    }
 
-    var es = new EventSource("/products/" + encodeURIComponent(el.dataset.liveProduct) + "/events");
+    current = product;
+    var es = new EventSource("/events" + (product ? "?product=" + encodeURIComponent(product) : ""));
     source = es;
     es.onopen = function () {
       retryDelay = RETRY_MIN_MS;
@@ -47,7 +59,13 @@
     es.addEventListener("change", function (evt) {
       announce(JSON.parse(evt.data));
     });
-    // Signed out or no longer a member: stop for good.
+    // Not a member (any more): go on with the notifications alone.
+    es.addEventListener("denied", function () {
+      denied[product] = true;
+      close();
+      open();
+    });
+    // Signed out: stop for good.
     es.addEventListener("end", function () {
       ended = true;
       close();

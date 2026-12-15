@@ -18,7 +18,7 @@ import (
 	"wiekko.net/internal/service"
 )
 
-// eventStream reads the live event stream of a product.
+// eventStream reads the live event stream.
 type eventStream struct {
 	t     *testing.T
 	lines chan string // closed when the stream ends
@@ -28,7 +28,7 @@ func openEvents(t *testing.T, base, productID string, cookie *http.Cookie) *even
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/products/"+productID+"/events", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/events?product="+productID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,25 +104,16 @@ func TestLiveEvents(t *testing.T) {
 		}
 
 		// Not signed in, or not a member.
-		if resp, _ := e.get("/products/" + pid + "/events"); resp.StatusCode != http.StatusSeeOther {
+		if resp, _ := e.get("/events?product=" + pid); resp.StatusCode != http.StatusSeeOther {
 			t.Errorf("anonymous: status %d", resp.StatusCode)
 		}
 		private, err := e.svc.Product.Create(ctx, e.admin, service.CreateProductInput{Name: "Private"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		req, err := http.NewRequest(http.MethodGet, e.srv.URL+"/products/"+private.ID+"/events", nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		req.AddCookie(vera)
-		resp, err := e.client().Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if body := readBody(t, resp); resp.StatusCode != http.StatusNotFound {
-			t.Errorf("outsider: %d %s", resp.StatusCode, body)
-		}
+		s := openEvents(t, e.srv.URL, private.ID, vera)
+		s.expect("event: denied")
+		s.expectEnd()
 
 		// The stream outlives the server's timeouts for ordinary requests.
 		srv := httptest.NewUnstartedServer(e.srv.Config.Handler)
@@ -130,7 +121,7 @@ func TestLiveEvents(t *testing.T) {
 		srv.Config.WriteTimeout = 300 * time.Millisecond
 		srv.Start()
 		t.Cleanup(srv.Close)
-		s := openEvents(t, srv.URL, pid, vera)
+		s = openEvents(t, srv.URL, pid, vera)
 		time.Sleep(700 * time.Millisecond)
 		add("Secret title")
 		s.expect("event: change")
@@ -154,7 +145,7 @@ func TestLiveEvents(t *testing.T) {
 		if err := e.svc.Product.RemoveMember(ctx, e.admin, pid, user.ID); err != nil {
 			t.Fatal(err)
 		}
-		s.expect("event: end")
+		s.expect("event: denied")
 		s.expectEnd()
 
 		// And a shutdown, without telling the browser to stay away.

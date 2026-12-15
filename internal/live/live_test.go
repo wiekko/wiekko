@@ -19,12 +19,12 @@ func ready(s *Subscription) bool {
 
 func TestHubMergesSignalsPerProduct(t *testing.T) {
 	h := NewHub()
-	s := h.Subscribe("p1")
-	other := h.Subscribe("p2")
+	s := h.Subscribe("", "p1")
+	other := h.Subscribe("", "p2")
 
-	h.Publish(Event{"p1", "task"})
-	h.Publish(Event{"p1", "defect"})
-	h.Publish(Event{"p1", "task"})
+	h.Publish(Event{ProductID: "p1", EntityType: "task"})
+	h.Publish(Event{ProductID: "p1", EntityType: "defect"})
+	h.Publish(Event{ProductID: "p1", EntityType: "task"})
 
 	if !ready(s) {
 		t.Fatal("no signal")
@@ -45,7 +45,7 @@ func TestHubMergesSignalsPerProduct(t *testing.T) {
 	}
 
 	s.Close()
-	h.Publish(Event{"p1", "task"})
+	h.Publish(Event{ProductID: "p1", EntityType: "task"})
 	if ready(s) {
 		t.Error("signal after Close")
 	}
@@ -53,10 +53,10 @@ func TestHubMergesSignalsPerProduct(t *testing.T) {
 
 func TestHubCloseEndsSubscriptions(t *testing.T) {
 	h := NewHub()
-	before := h.Subscribe("p")
+	before := h.Subscribe("", "p")
 	h.Close()
 	h.Close()
-	for name, s := range map[string]*Subscription{"before": before, "after": h.Subscribe("p")} {
+	for name, s := range map[string]*Subscription{"before": before, "after": h.Subscribe("", "p")} {
 		select {
 		case <-s.Done():
 		default:
@@ -64,10 +64,25 @@ func TestHubCloseEndsSubscriptions(t *testing.T) {
 		}
 		s.Close()
 	}
-	h.Publish(Event{"p", "task"})
+	h.Publish(Event{ProductID: "p", EntityType: "task"})
 
 	var none *Hub
 	none.Publish(Event{})
 	none.Resync()
 	none.Close()
+}
+
+func TestHubSignalsUsers(t *testing.T) {
+	h := NewHub()
+	s := h.Subscribe("u1", "")
+	other := h.Subscribe("u2", "p")
+	h.Publish(Event{UserID: "u1", EntityType: Notification})
+	if !ready(s) || ready(other) {
+		t.Error("the user's event did not reach exactly their subscription")
+	}
+	s.Take()
+	h.Publish(Event{EntityType: "task"})
+	if ready(s) {
+		t.Error("an event without a product reached a subscription without one")
+	}
 }

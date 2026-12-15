@@ -33,6 +33,7 @@ type ProductService struct {
 	requirements store.RequirementStore
 	defects      store.DefectStore
 	audit        store.AuditStore
+	notifier     *notifier
 	authz        *Authorizer
 }
 
@@ -637,7 +638,11 @@ func (s *ProductService) RemoveMember(ctx context.Context, user *model.User, pro
 		if err := s.unassignFormerMember(ctx, user, productID, targetUserID); err != nil {
 			return err
 		}
-		return s.auditMember(ctx, user, productID, targetUserID, oldRole, "")
+		if err := s.auditMember(ctx, user, productID, targetUserID, oldRole, ""); err != nil {
+			return err
+		}
+		// Those of this product are no longer theirs to see (FR-125).
+		return s.notifier.refresh(ctx, targetUserID)
 	})
 }
 

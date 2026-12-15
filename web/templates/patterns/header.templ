@@ -5,7 +5,8 @@ package patterns
 
 import "wiekko.net/web/templates/ui"
 
-// AppHeader renders the top header bar with logo, product switcher, and user menu.
+// AppHeader renders the top header bar with logo, product
+// switcher, notifications and user menu.
 templ AppHeader(displayName, csrfToken, productID, productName, activeSection string, isAdmin bool) {
 	<header class="flex h-16 items-center justify-between border-b border-gray-200 bg-white px-4 sm:px-6 dark:border-gray-700 dark:bg-gray-900">
 		<div class="flex items-center gap-3">
@@ -29,6 +30,7 @@ templ AppHeader(displayName, csrfToken, productID, productName, activeSection st
 			}
 		</div>
 		<div class="flex items-center gap-4">
+			@NotificationBell()
 			@ui.ThemeToggle()
 			@ui.DropdownMenu("user-menu") {
 				@ui.DropdownTrigger() {

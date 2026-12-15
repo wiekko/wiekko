@@ -47,6 +47,7 @@ type Store struct {
 	Comment            CommentStore
 	Attachment         AttachmentStore
 	Audit              AuditStore
+	Notification       NotificationStore
 }
 
 // New creates a Store backed by the given database connection. dialect selects
@@ -87,5 +88,6 @@ func New(conn *sql.DB, dialect Dialect, keys *crypto.KeyRing) *Store {
 		Comment:            &commentStore{db: db},
 		Attachment:         &attachmentStore{db: db},
 		Audit:              &auditStore{db: db},
+		Notification:       &notificationStore{db: db},
 	}
 }

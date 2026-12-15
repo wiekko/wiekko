@@ -18,6 +18,7 @@ const (
 	noticeNeedsDeveloper     = "needs-developer"
 	noticeNeedsTester        = "needs-tester"
 	noticeProductCreationOff = "product-creation-off"
+	noticeNotificationGone   = "notification-gone"
 )
 
 var noticeMessages = map[string]string{
@@ -25,6 +26,7 @@ var noticeMessages = map[string]string{
 	noticeNeedsDeveloper:     "You need at least the developer role in this product to create or edit that.",
 	noticeNeedsTester:        "You need at least the tester role in this product to create that.",
 	noticeProductCreationOff: "Creating products is turned off. Ask an administrator.",
+	noticeNotificationGone:   "That notification is no longer available.",
 }
 
 // redirectWithNotice sends the user to target (a path without a query) and

@@ -29,17 +29,18 @@ Traefik does this), and do not expose its port to the network directly:
 
 ### Live updates
 
-Open boards follow changes made elsewhere through a long-lived response (server-sent events) at
-`/products/{id}/events`. A proxy has to pass it on as it is written:
+Open pages learn of new notifications, and boards of changes made elsewhere, through a long-lived response
+(server-sent events) at `/events`. A proxy has to pass it on as it is written:
 
 - It must not buffer the response. The server sends `X-Accel-Buffering: no`, which nginx honours; turn
   off any other response buffering or compression for the content type `text/event-stream`.
 - It must allow a response to be silent for half a minute. The server sends a sign of life every 25
   seconds, so an idle timeout of 60 seconds is enough.
 - Offer HTTP/2 to browsers. Over HTTP/1.1 they open only six connections to a server, and every visible
-  board takes one.
+  page takes one.
 
-If the proxy holds the stream back, boards still work but show changes made elsewhere only after a reload.
+If the proxy holds the stream back, everything still works, but boards show changes made elsewhere only
+after a reload, and the bell new notifications only on the next page.
 
 With PostgreSQL, several server instances on the same database tell each other about changes through
 `LISTEN`/`NOTIFY`; each keeps one of its database connections for that. A connection pooler between

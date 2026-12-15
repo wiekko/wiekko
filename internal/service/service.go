@@ -24,21 +24,22 @@ type Services struct {
 	PasswordReset *PasswordResetService
 	// Mail delivers invitation and password reset emails; run Mail.Run in the
 	// background for the latter.
-	Mail       *Mailer
-	Product    *ProductService
-	Component  *ComponentService
-	Milestone  *MilestoneService
-	Category   *CategoryService
-	Backlog    *BacklogService
-	Bulk       *BulkService
-	Constraint *ConstraintService
-	Document   *DocumentService
-	Testing    *TestingService
-	TestRun    *TestRunService
-	Discussion *DiscussionService
-	Audit      *AuditService
-	Dashboard  *DashboardService
-	Spec       *SpecificationService
+	Mail         *Mailer
+	Product      *ProductService
+	Component    *ComponentService
+	Milestone    *MilestoneService
+	Category     *CategoryService
+	Backlog      *BacklogService
+	Bulk         *BulkService
+	Constraint   *ConstraintService
+	Document     *DocumentService
+	Testing      *TestingService
+	TestRun      *TestRunService
+	Discussion   *DiscussionService
+	Audit        *AuditService
+	Dashboard    *DashboardService
+	Notification *NotificationService
+	Spec         *SpecificationService
 	// Changes signals every committed change of a product to open pages.
 	Changes *live.Hub
 }
@@ -57,6 +58,7 @@ func NewWithMail(st *store.Store, provider auth.Provider, cfg *config.Config, bl
 
 	authz := &Authorizer{productRoles: st.ProductRole, products: st.Product}
 	owns := newOwnership(st)
+	notify := &notifier{notifications: st.Notification}
 
 	// Built first: the entity services below delegate their comment and
 	// attachment cleanup to it when they delete a row.
@@ -66,6 +68,7 @@ func NewWithMail(st *store.Store, provider auth.Provider, cfg *config.Config, bl
 		attachments: st.Attachment,
 		defectLinks: st.Defect,
 		audit:       st.Audit,
+		notifier:    notify,
 		blobs:       blobs,
 		policy:      storage.NewPolicy(cfg.AllowedUploads),
 		authz:       authz,
@@ -114,6 +117,7 @@ func NewWithMail(st *store.Store, provider auth.Provider, cfg *config.Config, bl
 		comments:     discussionSvc,
 		retester:     testingSvc,
 		audit:        st.Audit,
+		notifier:     notify,
 		authz:        authz,
 		owns:         owns,
 	}
@@ -195,6 +199,7 @@ func NewWithMail(st *store.Store, provider auth.Provider, cfg *config.Config, bl
 			requirements:  st.Requirement,
 			defects:       st.Defect,
 			audit:         st.Audit,
+			notifier:      notify,
 			authz:         authz,
 		},
 		Component: &ComponentService{
@@ -231,8 +236,9 @@ func NewWithMail(st *store.Store, provider auth.Provider, cfg *config.Config, bl
 			authz:        authz,
 			owns:         owns,
 		},
-		Backlog: backlogSvc,
-		Bulk:    &BulkService{tx: st.Tx, backlog: backlogSvc, testing: testingSvc, constraints: constraintSvc, authz: authz, productRoles: st.ProductRole},
+		Backlog:      backlogSvc,
+		Bulk:         &BulkService{tx: st.Tx, backlog: backlogSvc, testing: testingSvc, constraints: constraintSvc, authz: authz, productRoles: st.ProductRole, notifier: notify},
+		Notification: &NotificationService{notifications: st.Notification, st: st},
 		Document: &DocumentService{
 			tx:           st.Tx,
 			documents:    st.Document,

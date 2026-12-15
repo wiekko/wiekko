@@ -31,6 +31,7 @@ type DiscussionService struct {
 	// defectLinks removes the defect links pointing at a deleted entity.
 	defectLinks defectLinkRemover
 	audit       store.AuditStore
+	notifier    *notifier
 	blobs       storage.Store
 	policy      storage.Policy
 	authz       *Authorizer
@@ -104,9 +105,15 @@ func (s *DiscussionService) CreateComment(ctx context.Context, user *model.User,
 		if err := s.comments.Create(ctx, c); err != nil {
 			return fmt.Errorf("create comment: %w", err)
 		}
-		return s.audit.Create(ctx, &model.AuditEntry{
+		if err := s.audit.Create(ctx, &model.AuditEntry{
 			ID: uuid.New().String(), ProductID: c.ProductID, EntityType: "comment", EntityID: c.ID,
 			UserID: user.ID, Action: "create", CreatedAt: now,
+		}); err != nil {
+			return err
+		}
+		return s.notifier.notify(ctx, happening{
+			productID: productID, actorID: user.ID, kind: model.NotificationComment,
+			entityType: ownerType, entityID: ownerID,
 		})
 	}); err != nil {
 		return nil, err
@@ -449,6 +456,10 @@ func (s *DiscussionService) PurgeOwner(ctx context.Context, productID, ownerType
 		if err := s.defectLinks.RemoveLinksToTarget(ctx, ownerID); err != nil {
 			return nil, fmt.Errorf("delete defect links to %s %s: %w", ownerType, ownerID, err)
 		}
+	}
+
+	if err := s.notifier.forget(ctx, ownerID); err != nil {
+		return nil, fmt.Errorf("delete notifications about %s %s: %w", ownerType, ownerID, err)
 	}
 
 	// Detached from ctx: the request may be over by the time this runs, and

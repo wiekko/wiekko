@@ -93,9 +93,18 @@ func mountPages(mux *http.ServeMux, svc *service.Services, cookieSecure bool, ma
 	mux.Handle("DELETE /products/{id}", pageAuthed(http.HandlerFunc(productCtrl.DeleteProduct)))
 	mux.Handle("GET /products/{id}/delete/confirm", pageAuthed(http.HandlerFunc(productCtrl.DeleteProductConfirm)))
 
-	// Live event stream (FR-178).
+	// Live event stream (FR-178, FR-125).
 	liveCtrl := controller.NewPageLive(svc.Auth, svc.Product, svc.Changes)
-	mux.Handle("GET /products/{id}/events", pageAuthed(http.HandlerFunc(liveCtrl.Events)))
+	mux.Handle("GET /events", pageAuthed(http.HandlerFunc(liveCtrl.Events)))
+
+	// Notifications (FR-125).
+	notificationCtrl := controller.NewPageNotification(svc.Notification)
+	mux.Handle("GET /notifications", pageAuthed(http.HandlerFunc(notificationCtrl.Show)))
+	mux.Handle("GET /notifications/unread", pageAuthed(http.HandlerFunc(notificationCtrl.Unread)))
+	mux.Handle("GET /notifications/panel", pageAuthed(http.HandlerFunc(notificationCtrl.Panel)))
+	mux.Handle("POST /notifications/read", pageAuthed(http.HandlerFunc(notificationCtrl.MarkAllRead)))
+	mux.Handle("GET /notifications/{id}", pageAuthed(http.HandlerFunc(notificationCtrl.Open)))
+	mux.Handle("POST /notifications/{id}/read", pageAuthed(http.HandlerFunc(notificationCtrl.MarkRead)))
 
 	// Kanban board. The status moves are shared by every board surface
 	// (product board, defects board, sprint board) — a status change is the

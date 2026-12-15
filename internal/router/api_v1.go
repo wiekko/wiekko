@@ -35,6 +35,7 @@ func mountAPIv1(mux *http.ServeMux, svc *service.Services, cookieSecure bool) ma
 	testRunCtrl := controller.NewTestRun(svc.TestRun)
 	discussionCtrl := controller.NewDiscussion(svc.Discussion, svc.Backlog.ResolveDefectRef)
 	auditCtrl := controller.NewAudit(svc.Audit)
+	notificationCtrl := controller.NewNotification(svc.Notification)
 	specCtrl := controller.NewSpecification(svc.Spec)
 	documentCtrl := controller.NewDocument(svc.Document)
 	backlogCtrl.UseDocuments(svc.Document)
@@ -82,6 +83,11 @@ func mountAPIv1(mux *http.ServeMux, svc *service.Services, cookieSecure bool) ma
 	api.authed("POST /user/me/totp/confirm", need(access.W(access.Account)), csrf(http.HandlerFunc(totpCtrl.Confirm)))
 	api.authed("POST /user/me/totp/recovery-codes", need(access.W(access.Account)), csrf(http.HandlerFunc(totpCtrl.Regenerate)))
 	api.authed("DELETE /user/me/totp", need(access.W(access.Account)), csrf(http.HandlerFunc(totpCtrl.Disable)))
+
+	api.authed("GET /user/me/notifications", need(access.R(access.Account)), http.HandlerFunc(notificationCtrl.List))
+	api.authed("GET /user/me/notifications/{id}", need(access.R(access.Account)), http.HandlerFunc(notificationCtrl.Get))
+	api.authed("POST /user/me/notifications/read", need(access.W(access.Account)), csrf(http.HandlerFunc(notificationCtrl.MarkAllRead)))
+	api.authed("POST /user/me/notifications/{id}/read", need(access.W(access.Account)), csrf(http.HandlerFunc(notificationCtrl.MarkRead)))
 
 	api.authed("GET /user/me/tokens", need(access.R(access.Account)), http.HandlerFunc(patCtrl.List))
 	api.authed("POST /user/me/tokens", need(access.W(access.Account)), csrf(http.HandlerFunc(patCtrl.Create)))

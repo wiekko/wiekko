@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"wiekko.net/internal/live"
+	"wiekko.net/internal/middleware"
 	"wiekko.net/internal/service"
 )
 
@@ -25,7 +26,8 @@ const (
 	liveRetry = 3 * time.Second
 )
 
-// PageLiveController serves the live event stream of a product (FR-178).
+// PageLiveController serves the live event stream: changes of a product
+// (FR-178) and of the user's notifications (FR-125).
 type PageLiveController struct {
 	auth      *service.AuthService
 	product   *service.ProductService
@@ -38,27 +40,25 @@ func NewPageLive(auth *service.AuthService, product *service.ProductService, cha
 	return &PageLiveController{auth: auth, product: product, changes: changes, heartbeat: liveHeartbeat}
 }
 
-// Events handles GET /products/{id}/events, a stream of server-sent events:
+// Events handles GET /events[?product=<ID>], a stream of server-sent events:
 //
 //   - "change" with {"types":["defect"],"resync":false}: items of these kinds
-//     changed. With resync, anything may have.
-//   - "end": the user signed out or lost access. The client must not reconnect.
+//     changed in the product, or with "notification" the user's
+//     notifications. With resync, anything may have.
+//   - "denied": the user cannot see the product (any more). The stream closes;
+//     the client may open one without a product.
+//   - "end": the user signed out. The client must not reconnect.
 //
 // Changes made while a client is not connected are not replayed, so it has to
 // refresh whenever the stream opens.
 func (c *PageLiveController) Events(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	productID := r.PathValue("id")
+	productID := r.URL.Query().Get("product")
 
 	// Subscribe before the first byte: a client that refreshes when the
 	// stream opens then misses nothing in between.
-	sub := c.changes.Subscribe(productID)
+	sub := c.changes.Subscribe(middleware.UserFromContext(ctx).ID, productID)
 	defer sub.Close()
-
-	if !c.allowed(r, productID) {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
 
 	// The server's timeouts are meant for ordinary requests. When the read
 	// timeout passes, net/http cancels the request, and the write timeout
@@ -86,6 +86,17 @@ func (c *PageLiveController) Events(w http.ResponseWriter, r *http.Request) {
 	if !send("retry: %d\n\n", liveRetry.Milliseconds()) {
 		return
 	}
+	// goOn sends why the stream has to end, if it has to.
+	goOn := func() bool {
+		refusal := c.refusal(r, productID)
+		if refusal != "" && ctx.Err() == nil {
+			send("event: %s\ndata: {}\n\n", refusal)
+		}
+		return refusal == ""
+	}
+	if !goOn() {
+		return
+	}
 
 	ticker := time.NewTicker(c.heartbeat)
 	defer ticker.Stop()
@@ -102,10 +113,7 @@ func (c *PageLiveController) Events(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Rights may have changed since the stream opened.
-		if !c.allowed(r, productID) {
-			if ctx.Err() == nil {
-				send("event: end\ndata: {}\n\n")
-			}
+		if !goOn() {
 			return
 		}
 		if !changed {
@@ -125,19 +133,24 @@ func (c *PageLiveController) Events(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// allowed reports whether the request's session is still valid and its user
-// may still see the product.
-func (c *PageLiveController) allowed(r *http.Request, productID string) bool {
+// refusal returns the event to end the stream with: "end" if the request's
+// session is no longer valid, "denied" if its user may not see the product,
+// and "" if all is well.
+func (c *PageLiveController) refusal(r *http.Request, productID string) string {
 	cookie, err := r.Cookie("wiekko_session")
 	if err != nil {
-		return false
+		return "end"
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	user, _, err := c.auth.ValidateSession(ctx, cookie.Value)
 	if err != nil {
-		return false
+		return "end"
 	}
-	_, err = c.product.GetByID(ctx, user, productID)
-	return err == nil
+	if productID != "" {
+		if _, err := c.product.GetByID(ctx, user, productID); err != nil {
+			return "denied"
+		}
+	}
+	return ""
 }

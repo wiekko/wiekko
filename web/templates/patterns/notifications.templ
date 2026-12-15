@@ -1,0 +1,319 @@
+// SPDX-FileCopyrightText: 2026 Jesco Freund (daemotron)
+// SPDX-License-Identifier: EUPL-1.2
+
+package patterns
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"wiekko.net/internal/model"
+	"wiekko.net/internal/service"
+	"wiekko.net/web/templates/ui"
+)
+
+// NotificationBell renders the bell in the header with the number of unread
+// notifications, and the panel it opens (FR-125). notifications.js keeps the
+// number up to date; the panel loads its list whenever it is opened.
+templ NotificationBell() {
+	<div id="notification-bell" class="group relative inline-block text-left">
+		<button
+			type="button"
+			class="relative rounded-md p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+			aria-label="Notifications"
+			aria-haspopup="true"
+			hx-get="/notifications/panel"
+			hx-target="#notification-panel"
+			hx-swap="innerHTML"
+			hx-trigger="focus"
+			data-notification-trigger
+		>
+			@ui.Icon("bell", "md")
+			<span
+				class="absolute -right-1 -top-1 min-w-4 rounded-full bg-red-600 px-1 text-center text-[0.625rem]/4 font-semibold text-white dark:bg-red-500"
+				aria-hidden="true"
+				hidden
+				data-notification-count
+			></span>
+		</button>
+		// On a phone the panel spans the screen: the bell is not at its edge, so
+		// a panel aligned with it would be cut off. z-45 as in ProductSwitcher.
+		<div
+			id="notification-panel"
+			tabindex="-1"
+			class="invisible fixed inset-x-2 top-16 z-45 rounded-md bg-white opacity-0 shadow-lg ring-1 ring-black/5 transition-all duration-100 focus:outline-none group-focus-within:visible group-focus-within:opacity-100 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96 dark:bg-gray-800 dark:ring-white/10"
+		>
+			<div class="flex justify-center py-6">
+				@ui.LoadingSpinner("sm")
+			</div>
+		</div>
+	</div>
+}
+
+// NotificationPanel renders the contents of the bell's panel: the newest of
+// total notifications.
+templ NotificationPanel(items []*service.NotificationView, unread, total int) {
+	<div class="flex items-center justify-between gap-2 border-b border-gray-100 px-4 py-2 dark:border-gray-700">
+		<h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">Notifications</h2>
+		if unread > 0 {
+			<button
+				type="button"
+				class="cursor-pointer rounded text-xs font-medium text-indigo-600 hover:text-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-indigo-400"
+				hx-post="/notifications/read"
+				hx-target="#notification-panel"
+				hx-swap="innerHTML"
+			>
+				Mark all as read
+			</button>
+		}
+	</div>
+	if len(items) == 0 {
+		<p class="px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400">
+			Nothing yet. You will hear about assignments, status changes and comments on items that concern you.
+		</p>
+	} else {
+		<ul class="max-h-96 divide-y divide-gray-100 overflow-y-auto scrollbar-thin dark:divide-gray-700">
+			for _, n := range items {
+				@NotificationEntry(n, "", "#notification-panel", "innerHTML")
+			}
+		</ul>
+	}
+	<div class="border-t border-gray-100 px-4 py-2 text-center dark:border-gray-700">
+		<a href="/notifications" class="text-sm font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400">
+			if total > len(items) {
+				Show all { fmt.Sprint(total) }
+			} else {
+				Open as a page
+			}
+		</a>
+	</div>
+}
+
+// NotificationEntry renders one notification of a list. Marking it as read
+// renders the list again into target; query is added to that request.
+templ NotificationEntry(n *service.NotificationView, query, target, swap string) {
+	<li class={ "flex items-start gap-2 px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-700/50", templ.KV("bg-indigo-50/60 dark:bg-indigo-900/20", n.ReadAt == "") }>
+		<a href={ templ.SafeURL("/notifications/" + n.ID) } class="flex min-w-0 flex-1 items-start gap-3 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500">
+			<span class="mt-0.5 shrink-0 text-gray-400 dark:text-gray-500">
+				@ui.Icon(notificationIcon(n.Kind), "sm")
+			</span>
+			<span class="min-w-0 flex-1">
+				<span class="block text-sm text-gray-700 wrap-anywhere dark:text-gray-300">
+					@notificationMessage(n)
+				</span>
+				<span class="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">
+					{ n.ProductName } ·
+					<time datetime={ n.CreatedAt } title={ notificationTime(n.CreatedAt) }>{ notificationAge(n.CreatedAt, time.Now()) }</time>
+					if n.ReadAt == "" {
+						<span class="sr-only">(unread)</span>
+					}
+				</span>
+			</span>
+		</a>
+		if n.ReadAt == "" {
+			<button
+				type="button"
+				class="shrink-0 cursor-pointer rounded p-1 text-gray-400 hover:bg-gray-200 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-gray-500 dark:hover:bg-gray-600 dark:hover:text-gray-200"
+				title="Mark as read"
+				aria-label="Mark as read"
+				hx-post={ "/notifications/" + n.ID + "/read" + query }
+				hx-target={ target }
+				hx-swap={ swap }
+			>
+				@ui.Icon("check", "sm")
+			</button>
+		}
+	</li>
+}
+
+// NotificationUpdateProps is the state of the bell, and what is new.
+type NotificationUpdateProps struct {
+	Unread int
+	Latest string // ID of the newest notification, "" if there is none
+	New    []*service.NotificationView
+	More   int // how many new ones New leaves out
+}
+
+// NotificationUpdate tells notifications.js the number on the bell and brings
+// the toasts for new notifications.
+templ NotificationUpdate(props NotificationUpdateProps) {
+	<div data-notification-update data-unread={ fmt.Sprint(props.Unread) } data-latest={ props.Latest }>
+		for _, n := range props.New {
+			@notificationToast("/notifications/"+n.ID, n.Kind) {
+				@notificationMessage(n)
+			}
+		}
+		if props.More > 0 {
+			@notificationToast("/notifications", "") {
+				{ fmt.Sprintf("and %d more", props.More) }
+			}
+		}
+	</div>
+}
+
+// notificationToast is a toast (ui.Toast) that leads to a notification. It
+// stays longer than others, as nobody is waiting for it.
+templ notificationToast(href, kind string) {
+	<a
+		href={ templ.SafeURL(href) }
+		role="status"
+		class="pointer-events-auto flex w-80 max-w-full animate-toast-long items-center gap-3 rounded-lg bg-white p-4 shadow-lg ring-1 ring-black/5 hover:[animation-play-state:paused] dark:bg-gray-800 dark:ring-white/10"
+		data-notification-toast
+	>
+		<span class="shrink-0 text-indigo-500 dark:text-indigo-400">
+			@ui.Icon(notificationIcon(kind), "md")
+		</span>
+		<span class="min-w-0 text-sm text-gray-700 wrap-anywhere dark:text-gray-300">
+			{ children... }
+		</span>
+	</a>
+}
+
+// notificationMessage says who did what to which items.
+templ notificationMessage(n *service.NotificationView) {
+	{{ before, after := notificationWords(n) }}
+	{ notificationActor(n) } { before }
+	<span class="font-medium text-gray-900 dark:text-gray-100">
+		for _, word := range strings.Fields(notificationItems(n)) {
+			// Keeps identifiers such as FR-12 from breaking at the hyphen.
+			if len(word) < 20 && strings.Contains(word, "-") {
+				<span class="whitespace-nowrap">{ word }</span>
+			} else {
+				{ word }
+			}
+			{ " " }
+		}
+	</span>
+	if after != "" {
+		{ after }
+	}
+}
+
+// NotificationHeadline is the message as plain text.
+func NotificationHeadline(n *service.NotificationView) string {
+	before, after := notificationWords(n)
+	return strings.TrimSpace(notificationActor(n) + " " + before + " " + notificationItems(n) + " " + after)
+}
+
+func notificationActor(n *service.NotificationView) string {
+	if n.ActorName == "" {
+		return "A deleted user"
+	}
+	return n.ActorName
+}
+
+// notificationWords returns what stands before and after the items.
+func notificationWords(n *service.NotificationView) (before, after string) {
+	switch n.Kind {
+	case model.NotificationAssigned:
+		return "assigned you to", ""
+	case model.NotificationStatus:
+		if n.Detail == "" {
+			return "cleared the status of", ""
+		}
+		return "moved", "to " + n.Detail
+	default:
+		return "commented on", ""
+	}
+}
+
+var notificationNouns = map[string][2]string{
+	model.OwnerTypeRequirement: {"requirement", "requirements"},
+	model.OwnerTypeTask:        {"task", "tasks"},
+	model.OwnerTypeConstraint:  {"constraint", "constraints"},
+	model.OwnerTypeTestCase:    {"test case", "test cases"},
+	model.OwnerTypeComponent:   {"component", "components"},
+	model.OwnerTypeCapability:  {"capability", "capabilities"},
+	model.OwnerTypeMilestone:   {"milestone", "milestones"},
+	model.OwnerTypeDefect:      {"defect", "defects"},
+	model.OwnerTypeDocument:    {"document", "documents"},
+}
+
+// notificationItems names the items: one with its title, several by
+// identifier.
+func notificationItems(n *service.NotificationView) string {
+	noun := notificationNouns[n.EntityType]
+	if n.ItemCount <= 1 {
+		if len(n.Items) == 0 {
+			return "a " + noun[0]
+		}
+		return NotificationItemLabel(n.Items[0])
+	}
+	var names []string
+	for _, i := range n.Items {
+		if i.Identifier != "" && len(names) < 3 {
+			names = append(names, i.Identifier)
+		}
+	}
+	s := fmt.Sprintf("%d %s", n.ItemCount, noun[1])
+	if len(names) == 0 {
+		return s
+	}
+	s += " (" + strings.Join(names, ", ")
+	if len(names) < n.ItemCount {
+		s += ", …"
+	}
+	return s + ")"
+}
+
+// NotificationItemLabel is an item's identifier, if it has one, and title.
+func NotificationItemLabel(i service.NotificationItem) string {
+	return strings.TrimSpace(i.Identifier + " " + i.Title)
+}
+
+var notificationPaths = map[string]string{
+	model.OwnerTypeRequirement: "requirements",
+	model.OwnerTypeTask:        "tasks",
+	model.OwnerTypeConstraint:  "constraints",
+	model.OwnerTypeTestCase:    "test-cases",
+	model.OwnerTypeComponent:   "components",
+	model.OwnerTypeCapability:  "capabilities",
+	model.OwnerTypeMilestone:   "milestones",
+	model.OwnerTypeDefect:      "defects",
+	model.OwnerTypeDocument:    "documents",
+}
+
+// NotificationItemHref links to one of the notification's items.
+func NotificationItemHref(n *service.NotificationView, itemID string) string {
+	return fmt.Sprintf("/products/%s/%s/%s", n.ProductID, notificationPaths[n.EntityType], itemID)
+}
+
+func notificationIcon(kind string) string {
+	switch kind {
+	case model.NotificationAssigned:
+		return "user"
+	case model.NotificationStatus:
+		return "arrow-right"
+	case model.NotificationComment:
+		return "message-square"
+	default:
+		return "bell"
+	}
+}
+
+func notificationTime(ts string) string {
+	t, err := time.Parse(time.RFC3339, ts)
+	if err != nil {
+		return ts
+	}
+	return t.Local().Format("2 Jan 2006, 15:04")
+}
+
+// notificationAge says how long ago ts was, and from a day on the date.
+func notificationAge(ts string, now time.Time) string {
+	t, err := time.Parse(time.RFC3339, ts)
+	if err != nil {
+		return ts
+	}
+	switch age := now.Sub(t); {
+	case age < time.Minute:
+		return "just now"
+	case age < time.Hour:
+		return fmt.Sprintf("%d min ago", int(age.Minutes()))
+	case age < 24*time.Hour:
+		return fmt.Sprintf("%d h ago", int(age.Hours()))
+	default:
+		return notificationTime(ts)
+	}
+}

@@ -105,6 +105,7 @@ type BulkService struct {
 	constraints  *ConstraintService
 	authz        *Authorizer
 	productRoles store.ProductRoleStore
+	notifier     *notifier
 }
 
 // Preview reports, item by item, whether the operation can be applied, by
@@ -142,14 +143,18 @@ func (s *BulkService) Preview(ctx context.Context, user *model.User, req BulkReq
 }
 
 // Apply applies the operation to each item in turn, each in a transaction of
-// its own, and reports the outcome per item.
+// its own, and reports the outcome per item. Whoever the items concern gets
+// one notification about all of them (FR-125).
 func (s *BulkService) Apply(ctx context.Context, user *model.User, req BulkRequest) ([]BulkOutcome, error) {
 	if err := s.validate(ctx, req); err != nil {
 		return nil, err
 	}
 	out := make([]BulkOutcome, 0, len(req.IDs))
+	ctx, batch := withNotifyBatch(ctx)
+	defer s.notifier.announce(ctx, batch)
 	for _, id := range req.IDs {
 		err := s.one(ctx, user, req, id)
+		batch.endItem(err == nil)
 		if req.Action == BulkDelete && errors.Is(err, ErrNotFound) && s.deletedAlong(ctx, user, req, out) {
 			// Deleted along with an item above it that was deleted first.
 			err = nil

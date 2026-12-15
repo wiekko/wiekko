@@ -104,7 +104,7 @@ Open boards follow changes made elsewhere. The audit trail already records every
 the transaction that makes it, so `auditStore.Create` is the one place that raises a signal; a service
 that writes its audit entry needs nothing else. The signal goes to `live.Hub` after the commit and, on
 PostgreSQL, to other server instances with `NOTIFY`, which is transactional itself. `GET
-/products/{id}/events` passes it on to browsers as server-sent events.
+/events?product=…` passes it on to browsers as server-sent events.
 
 A signal names the product and the kind of item, nothing more. The browser then loads the page or tab
 the board came from again, and `board.js` takes over the cards. This keeps permission checks and
@@ -115,11 +115,32 @@ Considered and rejected: polling, which is either slow or wasteful; WebSockets, 
 offer a direction nobody uses; and sending rendered cards, which would need every viewer's permissions
 on the sending side.
 
+- There is one stream per page. Every signed-in page has it for the user's notifications, see below; a
+  page with a board names its product, and the stream covers that too.
 - The stream checks the session and the product access again before every event and every 25 seconds.
 - A refresh waits while a card is held or its move is being saved. It replaces the columns inside the
   scroll boxes, so scroll positions and the selected tab stay.
 - `live.js` closes the stream while the page is hidden: over HTTP/1.1 a browser has only six connections
   per server.
+
+## Notifications are stored with the change (FR-125)
+
+A notification must not get lost, so unlike a live signal it is a row, written in the transaction that
+makes the change. Services call `notifier.notify` next to their audit entry. Only the signal that a user's
+notifications changed goes over the live stream; the number on the bell and the toasts are then fetched
+from `/notifications/unread`.
+
+- Who is notified is decided when it happens, what a user may see when they look: listing applies the
+  product membership, the 2FA requirement and the limits of a token.
+- A bulk operation changes every item in a transaction of its own. The first one that commits creates the
+  recipient's notification, the others add their item to it. If the server stops in between, the
+  notification covers exactly the items that were changed. It is announced once, at the end.
+- Items are named when the list is shown, not when the notification is written, so a renamed item appears
+  under its current title. The name of the new status is stored, as it says what happened.
+- Opening a notification is a `GET` that marks it as read. This keeps it an ordinary link, which can be
+  opened in a new tab.
+- The newest notification a browser tab knows is kept in its `sessionStorage`. What arrives between two
+  pages, or while the tab is hidden, gets its toast afterwards.
 
 ## Sprint planning requires owner role
 

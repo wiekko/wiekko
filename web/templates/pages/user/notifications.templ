@@ -1,0 +1,137 @@
+// SPDX-FileCopyrightText: 2026 Jesco Freund (daemotron)
+// SPDX-License-Identifier: EUPL-1.2
+
+package user
+
+import (
+	"fmt"
+
+	"wiekko.net/internal/service"
+	"wiekko.net/web/templates"
+	layout "wiekko.net/web/templates/layout"
+	"wiekko.net/web/templates/patterns"
+	"wiekko.net/web/templates/ui"
+)
+
+// NotificationsProps holds the data for the notifications page (FR-125).
+type NotificationsProps struct {
+	Meta        templates.PageMeta
+	DisplayName string
+	IsAdmin     bool
+	List        NotificationListProps
+}
+
+// NotificationListProps is one page of the user's notifications.
+type NotificationListProps struct {
+	Items     []*service.NotificationView
+	Unread    int
+	Page      int
+	PageCount int
+}
+
+templ NotificationsPage(props NotificationsProps) {
+	@layout.AppLayout(layout.AppLayoutProps{
+		Meta:          props.Meta,
+		DisplayName:   props.DisplayName,
+		IsAdmin:       props.IsAdmin,
+		ActiveSection: "notifications",
+	}) {
+		<div class="mx-auto max-w-4xl space-y-6">
+			@ui.Breadcrumb([]templates.BreadcrumbItem{
+				{Label: "Dashboard", Href: "/"},
+				{Label: "Notifications"},
+			})
+			@NotificationList(props.List)
+		</div>
+	}
+}
+
+// NotificationList is the part of the page that marking as read replaces.
+templ NotificationList(props NotificationListProps) {
+	{{ query := fmt.Sprintf("?page=%d", props.Page) }}
+	<div id="notification-list" class="space-y-6">
+		<div class="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
+			<div>
+				<h1 class="text-2xl font-bold text-gray-900 dark:text-gray-100">Notifications</h1>
+				<p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+					Assignments, status changes and comments on items you created, are assigned to or commented on. Kept for { fmt.Sprint(int(service.NotificationRetention.Hours() / 24)) } days.
+				</p>
+			</div>
+			if props.Unread > 0 {
+				<button
+					type="button"
+					class="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-gray-300 ring-inset hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-800 dark:text-gray-100 dark:ring-gray-600 dark:hover:bg-gray-700"
+					hx-post={ "/notifications/read" + query }
+					hx-target="#notification-list"
+					hx-swap="outerHTML"
+				>
+					@ui.Icon("check", "sm")
+					Mark all as read
+				</button>
+			}
+		</div>
+		if len(props.Items) == 0 {
+			@ui.EmptyState("bell", "No notifications", "You will hear about assignments, status changes and comments on items that concern you.", "", "")
+		} else {
+			<div class="overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-gray-200 dark:bg-gray-800 dark:ring-gray-700">
+				<ul class="divide-y divide-gray-100 dark:divide-gray-700">
+					for _, n := range props.Items {
+						@patterns.NotificationEntry(n, query, "#notification-list", "outerHTML")
+					}
+				</ul>
+			</div>
+		}
+		if props.PageCount > 1 {
+			<nav aria-label="Pagination" class="flex items-center justify-between text-sm text-gray-500 dark:text-gray-400">
+				<span>
+					if props.Page > 1 {
+						<a href={ templ.SafeURL(fmt.Sprintf("/notifications?page=%d", props.Page-1)) } class="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400">Newer</a>
+					}
+				</span>
+				<span>Page { fmt.Sprint(props.Page) } of { fmt.Sprint(props.PageCount) }</span>
+				<span>
+					if props.Page < props.PageCount {
+						<a href={ templ.SafeURL(fmt.Sprintf("/notifications?page=%d", props.Page+1)) } class="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400">Older</a>
+					}
+				</span>
+			</nav>
+		}
+	</div>
+}
+
+// NotificationProps holds the data for the page of one notification about
+// several items.
+type NotificationProps struct {
+	Meta         templates.PageMeta
+	DisplayName  string
+	IsAdmin      bool
+	Notification *service.NotificationView
+}
+
+templ NotificationPage(props NotificationProps) {
+	{{ n := props.Notification }}
+	@layout.AppLayout(layout.AppLayoutProps{
+		Meta:          props.Meta,
+		DisplayName:   props.DisplayName,
+		IsAdmin:       props.IsAdmin,
+		ActiveSection: "notifications",
+	}) {
+		<div class="mx-auto max-w-4xl space-y-6">
+			@ui.Breadcrumb([]templates.BreadcrumbItem{
+				{Label: "Dashboard", Href: "/"},
+				{Label: "Notifications", Href: "/notifications"},
+				{Label: n.ProductName},
+			})
+			<h1 class="text-2xl font-bold text-gray-900 dark:text-gray-100">{ patterns.NotificationHeadline(n) }</h1>
+			<ul class="divide-y divide-gray-100 overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-gray-200 dark:divide-gray-700 dark:bg-gray-800 dark:ring-gray-700">
+				for _, i := range n.Items {
+					<li>
+						<a href={ templ.SafeURL(patterns.NotificationItemHref(n, i.ID)) } class="block px-4 py-3 text-sm text-gray-700 wrap-anywhere hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-700/50">
+							{ patterns.NotificationItemLabel(i) }
+						</a>
+					</li>
+				}
+			</ul>
+		</div>
+	}
+}

@@ -30,7 +30,7 @@ request:
   | `tests` | test cases, campaigns and their results, test runs |
   | `discussion` | comments and attachments |
   | `settings` | product settings, members, categories, statuses, pyramid levels, runtime environments |
-  | `account` | `/user/me/*`: your profile, password, two-factor setup and tokens |
+  | `account` | `/user/me/*`: your profile, password, two-factor setup, tokens and notifications |
   | `admin` | `/admin/*`; without it, an administrator's token has no administrator rights |
 
   A request needs `read` on every resource named in its path, and `write` on the first one if it changes
@@ -235,6 +235,23 @@ and answers with `recorded`, `campaign`, `environment`, a `summary` (counts per 
 - Events of a result have `defect_ids` (the defects after the change), `added_defect_ids` and
   `removed_defect_ids`. Adding or removing a defect on a failed result is an event with the same
   `from_status` and `to_status`.
+
+### Notifications
+
+Your own notifications, newest first. Reading needs `account:read`, marking as read `account:write`. A
+token sees only notifications about products and kinds of items it can read.
+
+- `GET /api/v1/user/me/notifications[?unread=true&limit=&offset=]` lists them as
+  `{"notifications": […], "total": n, "unread": n, "limit": …, "offset": …}`; `limit` defaults to 50, at
+  most 500.
+- `GET /api/v1/user/me/notifications/{id}` returns one.
+- `POST /api/v1/user/me/notifications/{id}/read` marks one as read and returns it.
+- `POST /api/v1/user/me/notifications/read` marks all as read and answers with `{"marked": n}`.
+
+A notification has `id`, `kind` (`assigned`, `status` or `comment`), `product`, `actor` (`null` once that
+account is deleted), `entity_type`, `items` with `id`, `identifier` and `title`, `item_count`, `status` (the
+name of the new status, for the kind `status`), `created_at` and `read_at` (`null` while unread). After a
+bulk operation it is about several items. Lists then name the first three; the single notification names all.
 
 ### Deleting and locking accounts
 

@@ -111,6 +111,22 @@ Requirements, tasks, constraints, documents, defects, test cases, components, ca
 comments and attachments, and every change to them is recorded in their **History** tab: who changed what,
 and when. Descriptions and comments are written in Markdown.
 
+## Notifications
+
+The bell in the header shows how many unread notifications you have. You get one when someone
+
+- assigns you to a requirement, task or defect,
+- changes the status of an item that concerns you, or
+- comments on an item that concerns you.
+
+An item concerns you if you created it, are assigned to it or have commented on it. What you do yourself
+never notifies you, and a bulk operation is a single notification however many items it changes.
+
+Click the bell for the latest ones. Opening a notification leads to its item and marks it as read; the
+check mark does so without opening it. **Mark all as read** clears the number on the bell. While Wiekko is
+open, new notifications also pop up for a few seconds. Notifications are kept for 90 days. They disappear
+earlier when their item is deleted or you leave the product.
+
 ## Roles
 
 What you can do in a product depends on your role in it. Each role includes everything the roles below it

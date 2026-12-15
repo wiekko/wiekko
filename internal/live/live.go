@@ -17,10 +17,18 @@ import (
 
 // Event says that an item of one kind changed in a product. EntityType is the
 // entity type of the audit trail, e.g. "requirement" or "status".
+//
+// With a UserID instead of a ProductID it concerns that user alone, and
+// EntityType is Notification.
 type Event struct {
 	ProductID  string
+	UserID     string
 	EntityType string
 }
+
+// Notification is the entity type of a change to a user's notifications
+// (FR-125).
+const Notification = "notification"
 
 // Signal is what a subscriber receives: the kinds of items that changed since
 // the last one, sorted. Resync means changes may have been missed, so anything
@@ -43,9 +51,11 @@ func NewHub() *Hub {
 	return &Hub{subs: map[*Subscription]struct{}{}}
 }
 
-// Subscription receives the signals of one product until it is closed.
+// Subscription receives the signals of a user and, if it has one, of a
+// product until it is closed.
 type Subscription struct {
 	hub       *Hub
+	userID    string
 	productID string
 	ready     chan struct{} // holds a token while there is something to take
 	done      chan struct{} // closed with the hub
@@ -55,11 +65,20 @@ type Subscription struct {
 	resync bool
 }
 
-// Subscribe starts receiving the signals of a product. On a closed hub the
-// subscription is done from the start.
-func (h *Hub) Subscribe(productID string) *Subscription {
+// wants reports whether e is for the subscriber.
+func (s *Subscription) wants(e Event) bool {
+	if e.UserID != "" {
+		return e.UserID == s.userID
+	}
+	return e.ProductID != "" && e.ProductID == s.productID
+}
+
+// Subscribe starts receiving the signals of a user and of a product, "" for
+// none. On a closed hub the subscription is done from the start.
+func (h *Hub) Subscribe(userID, productID string) *Subscription {
 	s := &Subscription{
 		hub:       h,
+		userID:    userID,
 		productID: productID,
 		ready:     make(chan struct{}, 1),
 		done:      make(chan struct{}),
@@ -111,7 +130,7 @@ func (s *Subscription) wake() {
 	}
 }
 
-// Publish signals an event to the subscribers of its product.
+// Publish signals an event to the subscribers of its product or user.
 func (h *Hub) Publish(e Event) {
 	if h == nil {
 		return
@@ -119,7 +138,7 @@ func (h *Hub) Publish(e Event) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for s := range h.subs {
-		if s.productID == e.ProductID {
+		if s.wants(e) {
 			s.types[e.EntityType] = struct{}{}
 			s.wake()
 		}
