@@ -131,9 +131,14 @@ Once users exist, both variables are ignored and can be removed.
   and a minimum length from 8 to 128 characters.
 - **The password is asked for again** before two things a session alone must not be enough for: deleting
   your own account, and creating an access token with the `account` or `admin` scope.
-- **The last administrator cannot be locked or deleted**, by anyone including themselves, and a product
-  always keeps at least one owner. There is no setting to make a user an administrator yet; the first
-  administrator is the only one unless you change `is_admin` in the database.
+- **The last administrator cannot be locked or deleted**, by anyone including themselves. There is no
+  setting to make a user an administrator yet; the first administrator is the only one unless you change
+  `is_admin` in the database.
+- **A product's last active owner** cannot step down, leave the product or delete their own account until
+  someone else is an owner. Owners whose account is locked or waiting for deletion do not count.
+  Administrators can still lock or delete such an account: the user's page under `/admin/users` first
+  names the products that are left without an active owner. Only administrators can manage those
+  products then; they make someone else an owner on the product's **Team** page.
 - **Forgotten passwords:** with [mail](configuration.md#mail), users can ask for a reset link on the
   sign-in page (see [Email](#email)). Without mail, administrators set new passwords for users from the
   user's detail page. Either way, the new password ends all of that user's sessions, and a second factor

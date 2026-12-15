@@ -74,6 +74,11 @@ func newTestEnvWithMail(t *testing.T, sender mail.Sender) *testEnv {
 		PAT:        pats,
 		Setting:    settings,
 		Invitation: invitations,
+		// Deleting and locking look for products the user owns; default to none.
+		Product: &testutil.MockProductStore{},
+		ProductRole: &testutil.MockProductRoleStore{
+			ListByUserIDFunc: func(context.Context, string) ([]*model.ProductRole, error) { return nil, nil },
+		},
 	}
 
 	cfg := &config.Config{SessionTTL: time.Hour, PublicURL: "https://wiekko.example.com"}

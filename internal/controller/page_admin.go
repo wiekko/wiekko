@@ -44,6 +44,12 @@ func (c *PageAdminController) GetUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	soleOwnerOf, err := c.user.SoleOwnerProducts(r.Context(), targetID)
+	if err != nil {
+		http.Error(w, errorText(err), http.StatusInternalServerError)
+		return
+	}
+
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = admin.UserDetailPage(admin.UserDetailProps{
 		Meta: templates.PageMeta{
@@ -54,6 +60,7 @@ func (c *PageAdminController) GetUser(w http.ResponseWriter, r *http.Request) {
 		IsAdmin:     currentUser.IsAdmin,
 		IsSelf:      currentUser.ID == target.ID,
 		Target:      target,
+		SoleOwnerOf: soleOwnerOf,
 	}).Render(r.Context(), w)
 }
 
@@ -81,6 +88,11 @@ func (c *PageAdminController) LockUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	logAdminAction(r, "lock user", targetID)
+	orphaned, err := c.user.SoleOwnerProducts(r.Context(), targetID)
+	if err != nil {
+		slog.Error("list products without an active owner", "err", err)
+	}
+	logOrphanedProducts(orphaned, targetID)
 
 	c.renderActionsCard(w, r, targetID, currentUser, "")
 }
@@ -139,11 +151,17 @@ func (c *PageAdminController) ResetTwoFactor(w http.ResponseWriter, r *http.Requ
 func (c *PageAdminController) DeleteUser(w http.ResponseWriter, r *http.Request) {
 	targetID := r.PathValue("id")
 
+	orphaned, err := c.user.SoleOwnerProducts(r.Context(), targetID)
+	if err != nil {
+		http.Error(w, errorText(err), http.StatusInternalServerError)
+		return
+	}
 	if err := c.user.AdminDeleteUser(r.Context(), targetID); err != nil {
 		http.Error(w, errorText(err), http.StatusBadRequest)
 		return
 	}
 	logAdminAction(r, "delete user", targetID)
+	logOrphanedProducts(orphaned, targetID)
 
 	w.Header().Set("HX-Redirect", "/admin/users")
 	w.WriteHeader(http.StatusOK)
@@ -157,8 +175,14 @@ func (c *PageAdminController) renderActionsCard(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	soleOwnerOf, err := c.user.SoleOwnerProducts(r.Context(), targetID)
+	if err != nil {
+		http.Error(w, errorText(err), http.StatusInternalServerError)
+		return
+	}
+
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_ = admin.ActionsCard(target, currentUser.ID == target.ID, feedback).Render(r.Context(), w)
+	_ = admin.ActionsCard(target, currentUser.ID == target.ID, soleOwnerOf, feedback).Render(r.Context(), w)
 }
 
 // Settings renders GET /admin/settings.

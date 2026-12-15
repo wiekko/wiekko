@@ -17,6 +17,9 @@ type ProfileProps struct {
 	IsAdmin     bool
 	User        *model.User
 	TwoFactor   TwoFactorCardProps
+	// SoleOwnerOf lists the products that keep the user from deleting their
+	// account: they have no other active owner (DF-14).
+	SoleOwnerOf []*model.Product
 }
 
 templ ProfilePage(props ProfileProps) {
@@ -66,37 +69,49 @@ templ ProfilePage(props ProfileProps) {
 					<h3 class="text-base font-semibold text-red-700 dark:text-red-400">Danger Zone</h3>
 				</div>
 				@ui.CardBody() {
-					<form
-						class="flex flex-wrap items-end justify-between gap-4"
-						hx-post="/user/profile/delete"
-						{ ui.Confirm(ui.ConfirmDanger, "Delete account", "Delete account", "Delete your account and all data associated with it? This cannot be undone.")... }
-					>
-						<div>
-							<p class="text-sm font-medium text-gray-900 dark:text-gray-100">Delete Account</p>
-							<p class="text-sm text-gray-500 dark:text-gray-400">Permanently delete your account and all associated data. Enter your password to confirm.</p>
-						</div>
-						<div class="flex items-end gap-3">
+					if len(props.SoleOwnerOf) > 0 {
+						<p class="text-sm font-medium text-gray-900 dark:text-gray-100">Delete Account</p>
+						<p class="mt-1 text-sm text-gray-500 dark:text-gray-400">You cannot delete your account yet, because you are the only active owner of the products below. Make another member an owner, or delete the product first:</p>
+						<ul class="mt-2 list-disc space-y-1 pl-5 text-sm">
+							for _, p := range props.SoleOwnerOf {
+								<li>
+									<a class="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300" href={ templ.SafeURL("/products/" + p.ID + "/team") }>{ p.Name }</a>
+								</li>
+							}
+						</ul>
+					} else {
+						<form
+							class="flex flex-wrap items-end justify-between gap-4"
+							hx-post="/user/profile/delete"
+							{ ui.Confirm(ui.ConfirmDanger, "Delete account", "Delete account", "Delete your account and all data associated with it? This cannot be undone.")... }
+						>
 							<div>
-								<label for="delete-account-password" class="sr-only">Your password</label>
-								<input
-									type="password"
-									id="delete-account-password"
-									name="password"
-									required
-									autocomplete="current-password"
-									placeholder="Your password"
-									class="block w-48 rounded-md border-0 px-3 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-red-500 sm:text-sm dark:bg-gray-900 dark:text-gray-100 dark:ring-gray-600"
-								/>
+								<p class="text-sm font-medium text-gray-900 dark:text-gray-100">Delete Account</p>
+								<p class="text-sm text-gray-500 dark:text-gray-400">Permanently delete your account and all associated data. Enter your password to confirm.</p>
 							</div>
-							<button
-								type="submit"
-								class="inline-flex items-center gap-2 rounded-md bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-500 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 dark:focus:ring-offset-gray-900"
-							>
-								@ui.Icon("trash", "sm")
-								Request Deletion
-							</button>
-						</div>
-					</form>
+							<div class="flex items-end gap-3">
+								<div>
+									<label for="delete-account-password" class="sr-only">Your password</label>
+									<input
+										type="password"
+										id="delete-account-password"
+										name="password"
+										required
+										autocomplete="current-password"
+										placeholder="Your password"
+										class="block w-48 rounded-md border-0 px-3 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-red-500 sm:text-sm dark:bg-gray-900 dark:text-gray-100 dark:ring-gray-600"
+									/>
+								</div>
+								<button
+									type="submit"
+									class="inline-flex items-center gap-2 rounded-md bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-500 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 dark:focus:ring-offset-gray-900"
+								>
+									@ui.Icon("trash", "sm")
+									Request Deletion
+								</button>
+							</div>
+						</form>
+					}
 				}
 			}
 		</div>

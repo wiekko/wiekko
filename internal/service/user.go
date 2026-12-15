@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/mail"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -441,10 +442,73 @@ func (s *UserService) ensureNotLastAdmin(ctx context.Context, targetID string) e
 	return ErrLastAdmin
 }
 
+// SoleOwnerError is returned when users ask to delete their own account while
+// products depend on them as the only owner with an active account (DF-14).
+type SoleOwnerError struct{ Products []*model.Product }
+
+// Error names the first product only: the page shows the message in a toast,
+// and lists all products on the profile page.
+func (e *SoleOwnerError) Error() string {
+	what := "a product"
+	if len(e.Products) > 0 {
+		name := []rune(e.Products[0].Name)
+		if len(name) > 40 {
+			name = append(name[:40], '…')
+		}
+		what = "“" + string(name) + "”"
+	}
+	if n := len(e.Products) - 1; n == 1 {
+		what += " and 1 more product"
+	} else if n > 1 {
+		what += fmt.Sprintf(" and %d more products", n)
+	}
+	return "you are the only active owner of " + what + "; make another member an owner or delete the product first"
+}
+
+// SoleOwnerProducts returns the products that have no owner with an active
+// account besides the given user, ordered by name: what is left without an
+// owner if that account is locked or deleted (DF-14).
+func (s *UserService) SoleOwnerProducts(ctx context.Context, userID string) ([]*model.Product, error) {
+	return s.products.ListWithoutOtherActiveOwner(ctx, userID)
+}
+
+// ensureNotSoleOwner refuses when products depend on the user as their only
+// active owner.
+func (s *UserService) ensureNotSoleOwner(ctx context.Context, userID string) error {
+	roles, err := s.productRoles.ListByUserID(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("list product roles: %w", err)
+	}
+	// The lock that team changes take keeps a co-owner from stepping down, or
+	// deleting their account, at the same time. Sorted, so that two co-owners
+	// of several products do not wait for each other.
+	var owned []string
+	for _, r := range roles {
+		if r.Role == model.RoleOwner {
+			owned = append(owned, r.ProductID)
+		}
+	}
+	slices.Sort(owned)
+	for _, id := range owned {
+		if err := lock(ctx, s.tx, lockMembers(id)); err != nil {
+			return err
+		}
+	}
+	products, err := s.SoleOwnerProducts(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("list solely owned products: %w", err)
+	}
+	if len(products) > 0 {
+		return &SoleOwnerError{Products: products}
+	}
+	return nil
+}
+
 // RequestDeletion marks a user's account for deletion. From a web session it
 // needs the user's current password as confirmation: deleting an account
 // cannot be undone, and a session alone (an unlocked laptop) must not be
-// enough. A request made with a token passes password as "".
+// enough. A request made with a token passes password as "". It is refused
+// while the user is the only active owner of a product (SoleOwnerError).
 func (s *UserService) RequestDeletion(ctx context.Context, id, password string) error {
 	if access.FromContext(ctx) == nil {
 		user, err := s.users.GetByID(ctx, id)
@@ -458,6 +522,9 @@ func (s *UserService) RequestDeletion(ctx context.Context, id, password string) 
 	moderation, _ := s.settings.Get(ctx, "moderation_enabled")
 	return inTx(ctx, s.tx, func(ctx context.Context) error {
 		if err := s.ensureNotLastAdmin(ctx, id); err != nil {
+			return err
+		}
+		if err := s.ensureNotSoleOwner(ctx, id); err != nil {
 			return err
 		}
 		if moderation == "true" {
@@ -486,7 +553,9 @@ func (s *UserService) AdminSetPassword(ctx context.Context, targetID, newPasswor
 	})
 }
 
-// AdminLockUser locks a user account.
+// AdminLockUser locks a user account. It works at once even if that leaves
+// products without an active owner: locking is a security measure. Callers
+// tell the administrator which products (SoleOwnerProducts).
 func (s *UserService) AdminLockUser(ctx context.Context, targetID string) error {
 	return inTx(ctx, s.tx, func(ctx context.Context) error {
 		if err := s.ensureNotLastAdmin(ctx, targetID); err != nil {
@@ -501,7 +570,9 @@ func (s *UserService) AdminUnlockUser(ctx context.Context, targetID string) erro
 	return s.users.UpdateStatus(ctx, targetID, model.UserStatusActive)
 }
 
-// AdminDeleteUser deletes a user account and all associated data.
+// AdminDeleteUser deletes a user account and all associated data. Like
+// AdminLockUser, it leaves it to the caller to warn about products that lose
+// their only active owner.
 func (s *UserService) AdminDeleteUser(ctx context.Context, targetID string) error {
 	return inTx(ctx, s.tx, func(ctx context.Context) error {
 		if err := s.ensureNotLastAdmin(ctx, targetID); err != nil {

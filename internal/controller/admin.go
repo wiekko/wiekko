@@ -9,6 +9,7 @@ import (
 
 	"wiekko.net/internal/httputil"
 	"wiekko.net/internal/middleware"
+	"wiekko.net/internal/model"
 	"wiekko.net/internal/service"
 	"wiekko.net/internal/store"
 )
@@ -48,7 +49,31 @@ func (c *AdminController) GetUser(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(w, http.StatusNotFound, "NOT_FOUND", "User not found")
 		return
 	}
-	httputil.JSON(w, http.StatusOK, userToJSON(user))
+	soleOwnerOf, err := c.user.SoleOwnerProducts(r.Context(), userID)
+	if err != nil {
+		writeAccountError(w, "LOAD_FAILED", err)
+		return
+	}
+	body := userToJSON(user)
+	body["sole_owner_of"] = productRefs(soleOwnerOf)
+	httputil.JSON(w, http.StatusOK, body)
+}
+
+// productRefs lists products by ID and name.
+func productRefs(products []*model.Product) []map[string]string {
+	refs := make([]map[string]string, 0, len(products))
+	for _, p := range products {
+		refs = append(refs, map[string]string{"id": p.ID, "name": p.Name})
+	}
+	return refs
+}
+
+// logOrphanedProducts records which products an administrator's action left
+// without an active owner (DF-14).
+func logOrphanedProducts(products []*model.Product, targetID string) {
+	for _, p := range products {
+		slog.Warn("product has no active owner", "product_id", p.ID, "former_owner_id", targetID)
+	}
 }
 
 // LockUser handles POST /admin/users/{id}/lock.
@@ -59,7 +84,14 @@ func (c *AdminController) LockUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	logAdminAction(r, "lock user", userID)
-	httputil.JSON(w, http.StatusOK, map[string]string{"status": "locked"})
+	// The account is locked already: failing to list the products must not
+	// look like a failed lock.
+	orphaned, err := c.user.SoleOwnerProducts(r.Context(), userID)
+	if err != nil {
+		slog.Error("list products without an active owner", "err", err)
+	}
+	logOrphanedProducts(orphaned, userID)
+	httputil.JSON(w, http.StatusOK, map[string]any{"status": "locked", "products_without_owner": productRefs(orphaned)})
 }
 
 // UnlockUser handles POST /admin/users/{id}/unlock.
@@ -109,12 +141,18 @@ func (c *AdminController) ApproveUser(w http.ResponseWriter, r *http.Request) {
 // DeleteUser handles DELETE /admin/users/{id}.
 func (c *AdminController) DeleteUser(w http.ResponseWriter, r *http.Request) {
 	userID := r.PathValue("id")
+	orphaned, err := c.user.SoleOwnerProducts(r.Context(), userID)
+	if err != nil {
+		writeAccountError(w, "DELETE_FAILED", err)
+		return
+	}
 	if err := c.user.AdminDeleteUser(r.Context(), userID); err != nil {
 		writeAccountError(w, "DELETE_FAILED", err)
 		return
 	}
 	logAdminAction(r, "delete user", userID)
-	httputil.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	logOrphanedProducts(orphaned, userID)
+	httputil.JSON(w, http.StatusOK, map[string]any{"status": "deleted", "products_without_owner": productRefs(orphaned)})
 }
 
 // GetSettings handles GET /admin/settings.

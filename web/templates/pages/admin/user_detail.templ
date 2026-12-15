@@ -4,6 +4,8 @@
 package admin
 
 import (
+	"strings"
+
 	"wiekko.net/web/templates"
 	layout "wiekko.net/web/templates/layout"
 	"wiekko.net/web/templates/ui"
@@ -17,6 +19,8 @@ type UserDetailProps struct {
 	IsAdmin     bool
 	IsSelf      bool
 	Target      *model.User
+	// SoleOwnerOf lists the products without another active owner (DF-14).
+	SoleOwnerOf []*model.Product
 }
 
 templ UserDetailPage(props UserDetailProps) {
@@ -64,7 +68,7 @@ templ UserDetailPage(props UserDetailProps) {
 				}
 			}
 			<!-- Actions -->
-			@ActionsCard(props.Target, props.IsSelf, "")
+			@ActionsCard(props.Target, props.IsSelf, props.SoleOwnerOf, "")
 		</div>
 		<!-- Password reset modal -->
 		<div id="password-modal" class="hidden relative z-50">
@@ -81,7 +85,7 @@ templ UserDetailPage(props UserDetailProps) {
 }
 
 // ActionsCard renders the admin action buttons. Returned as fragment after state changes.
-templ ActionsCard(target *model.User, isSelf bool, feedback string) {
+templ ActionsCard(target *model.User, isSelf bool, soleOwnerOf []*model.Product, feedback string) {
 	<div id="actions-card">
 		@ui.Card() {
 			@ui.CardHeader("Actions") {
@@ -89,6 +93,22 @@ templ ActionsCard(target *model.User, isSelf bool, feedback string) {
 			@ui.CardBody() {
 				if feedback != "" {
 					<p class="mb-3 text-sm text-emerald-700 dark:text-emerald-400">{ feedback }</p>
+				}
+				if len(soleOwnerOf) > 0 {
+					<div class="mb-4 rounded-md bg-amber-50 p-4 text-sm text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+						if target.Status == model.UserStatusActive {
+							<p>This user is the only active owner of the products below. If you lock or delete the account, only administrators can manage them until someone else becomes an owner:</p>
+						} else {
+							<p>These products have no active owner, so only administrators can manage them. Open a product's team to make someone else an owner:</p>
+						}
+						<ul class="mt-2 list-disc space-y-1 pl-5">
+							for _, p := range soleOwnerOf {
+								<li>
+									<a class="font-medium underline" href={ templ.SafeURL("/products/" + p.ID + "/team") }>{ p.Name }</a>
+								</li>
+							}
+						</ul>
+					</div>
 				}
 				<div class="flex flex-wrap gap-3">
 					if target.Status == "pending_approval" {
@@ -149,7 +169,7 @@ templ ActionsCard(target *model.User, isSelf bool, feedback string) {
 							hx-delete={ "/admin/users/" + target.ID }
 							hx-target="#actions-card"
 							hx-swap="outerHTML"
-							{ ui.Confirm(ui.ConfirmDanger, "Delete user", "Delete", "Delete user "+target.Username+"? This cannot be undone.")... }
+							{ ui.Confirm(ui.ConfirmDanger, "Delete user", "Delete", "Delete user "+target.Username+"? "+orphanWarning(soleOwnerOf)+"This cannot be undone.")... }
 						>
 							@ui.Icon("trash", "sm")
 							Delete User
@@ -159,6 +179,19 @@ templ ActionsCard(target *model.User, isSelf bool, feedback string) {
 			}
 		}
 	</div>
+}
+
+// orphanWarning names the products that are left without an active owner when
+// their only one is deleted.
+func orphanWarning(products []*model.Product) string {
+	if len(products) == 0 {
+		return ""
+	}
+	names := make([]string, 0, len(products))
+	for _, p := range products {
+		names = append(names, ui.ItemName("", p.Name))
+	}
+	return "No active owner will be left for " + strings.Join(names, ", ") + ". "
 }
 
 // PasswordResetForm renders the password reset form inside the modal.

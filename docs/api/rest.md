@@ -219,6 +219,15 @@ are JSON as usual.
 
 and answers with `recorded`, `campaign`, `environment`, a `summary` (counts per status, per outcome, `defects_created`, `defects_reused`, `total`) and per-test `results` with `outcome` (`updated`, `unchanged`, `unknown_test_case`, `not_in_campaign`, `environment_required`, `not_recorded`), `defect` (`created`, `reused`) and the defect's `defect_id` and `defect_identifier`. Uploads are limited to 32 MiB and 50,000 results; statuses are `passed`, `failed` and `skipped`.
 
+### Deleting and locking accounts
+
+- `POST /api/v1/user/me/delete` is refused with `400 DELETION_FAILED` while you are the only active
+  owner of a product.
+- `GET /api/v1/admin/users/{id}` (`admin:read`) lists the products that have no other active owner in
+  `sole_owner_of`, each with `id` and `name`. Check it before you lock or delete the account.
+- `POST /api/v1/admin/users/{id}/lock` and `DELETE /api/v1/admin/users/{id}` (`admin:write`) go ahead
+  regardless, and list the products left without an active owner in `products_without_owner`.
+
 ### Audit trail (administrators)
 
 The audit trail of every product, including deleted ones, is open to administrators (`admin:read`,

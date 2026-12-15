@@ -539,23 +539,30 @@ func (s *ProductService) AddMember(ctx context.Context, user *model.User, produc
 }
 
 // ErrLastOwner is returned when a change would leave a product without an
-// owner: nobody but an administrator could then manage it or its team.
-var ErrLastOwner = errors.New("this is the product's only owner; make another member an owner first")
+// owner whose account is active: nobody but an administrator could then manage
+// it or its team.
+var ErrLastOwner = errors.New("this is the product's only owner with an active account; make another member an owner first")
+
+// ErrNewOwnerInactive is returned when ownership would go to someone who
+// cannot sign in, leaving the product without an active owner (DF-14).
+var ErrNewOwnerInactive = errors.New("the new owner's account is not active; choose a user who can sign in")
 
 // memberRole returns the target's current role in the product ("" if not a
-// member) and whether another member is an owner.
+// member) and whether another member is an owner. Owners whose account is
+// locked or about to be deleted do not count: they cannot act (DF-14).
 func (s *ProductService) memberRole(ctx context.Context, productID, targetUserID string) (role string, otherOwner bool, err error) {
 	members, err := s.productRoles.ListByProductID(ctx, productID)
 	if err != nil {
 		return "", false, fmt.Errorf("list members: %w", err)
 	}
 	for _, m := range members {
-		switch {
-		case m.UserID == targetUserID:
+		if m.UserID == targetUserID {
 			role = m.Role
-		case m.Role == model.RoleOwner:
-			otherOwner = true
 		}
+	}
+	otherOwner, err = s.productRoles.HasOtherActiveOwner(ctx, productID, targetUserID)
+	if err != nil {
+		return "", false, fmt.Errorf("look for another owner: %w", err)
 	}
 	return role, otherOwner, nil
 }
@@ -761,6 +768,11 @@ func (s *ProductService) TransferOwnership(ctx context.Context, user *model.User
 		}
 		if err != nil {
 			return fmt.Errorf("read current owner's role: %w", err)
+		}
+		if ok, err := s.productRoles.HasOtherActiveOwner(ctx, productID, user.ID); err != nil {
+			return fmt.Errorf("look for another owner: %w", err)
+		} else if !ok {
+			return ErrNewOwnerInactive
 		}
 		if err := s.productRoles.Update(ctx, &model.ProductRole{
 			UserID: user.ID, ProductID: productID, Role: model.RoleDeveloper,

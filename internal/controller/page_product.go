@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1215,7 +1216,7 @@ func (c *PageProductController) loadProductWithRole(r *http.Request, user *model
 func (c *PageProductController) buildTeamMembers(r *http.Request, user *model.User, productID string) []productpage.TeamMemberView {
 	members, _ := c.product.ListMembers(r.Context(), user, productID)
 
-	allUsers, _ := c.user.List(r.Context(), store.UserFilter{Status: "active"})
+	allUsers, _ := c.user.List(r.Context(), store.UserFilter{})
 	userMap := make(map[string]*model.User, len(allUsers))
 	for _, u := range allUsers {
 		userMap[u.ID] = u
@@ -1226,11 +1227,15 @@ func (c *PageProductController) buildTeamMembers(r *http.Request, user *model.Us
 		requires2FA = p.TwoFactorRequired
 	}
 
-	owners := 0
-	for _, m := range members {
-		if m.Role == model.RoleOwner {
-			owners++
-		}
+	// As on the server, owners who cannot sign in do not count (DF-14).
+	active := func(m *model.ProductRole) bool {
+		u, ok := userMap[m.UserID]
+		return ok && u.Status == model.UserStatusActive
+	}
+	hasOtherOwner := func(userID string) bool {
+		return slices.ContainsFunc(members, func(m *model.ProductRole) bool {
+			return m.UserID != userID && m.Role == model.RoleOwner && active(m)
+		})
 	}
 
 	views := make([]productpage.TeamMemberView, 0, len(members))
@@ -1241,7 +1246,7 @@ func (c *PageProductController) buildTeamMembers(r *http.Request, user *model.Us
 		if u, ok := userMap[m.UserID]; ok {
 			displayName = u.DisplayName
 			username = u.Username
-			missing2FA = requires2FA && !u.TOTPEnabled
+			missing2FA = requires2FA && !u.TOTPEnabled && active(m)
 		}
 		views = append(views, productpage.TeamMemberView{
 			UserID:      m.UserID,
@@ -1249,7 +1254,8 @@ func (c *PageProductController) buildTeamMembers(r *http.Request, user *model.Us
 			Username:    username,
 			Role:        m.Role,
 			IsSelf:      m.UserID == user.ID,
-			IsLastOwner: m.Role == model.RoleOwner && owners == 1,
+			IsLastOwner: m.Role == model.RoleOwner && !hasOtherOwner(m.UserID),
+			Inactive:    !active(m),
 
 			MissingTwoFactor: missing2FA,
 		})

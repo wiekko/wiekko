@@ -197,6 +197,15 @@ type MockProductRoleStore struct {
 	DeleteFunc              func(ctx context.Context, userID, productID string) error
 	ListByProductIDFunc     func(ctx context.Context, productID string) ([]*model.ProductRole, error)
 	ListByUserIDFunc        func(ctx context.Context, userID string) ([]*model.ProductRole, error)
+	HasOtherActiveOwnerFunc func(ctx context.Context, productID, userID string) (bool, error)
+}
+
+// HasOtherActiveOwner returns true unless HasOtherActiveOwnerFunc is set.
+func (m *MockProductRoleStore) HasOtherActiveOwner(ctx context.Context, productID, userID string) (bool, error) {
+	if m.HasOtherActiveOwnerFunc == nil {
+		return true, nil
+	}
+	return m.HasOtherActiveOwnerFunc(ctx, productID, userID)
 }
 
 func (m *MockProductRoleStore) Create(ctx context.Context, role *model.ProductRole) error {
@@ -229,6 +238,14 @@ type MockProductStore struct {
 	ResetActivationToSprintsFunc func(ctx context.Context, productID string) error
 
 	ListTwoFactorRequiredForUserFunc func(ctx context.Context, userID string) ([]*model.Product, error)
+	ListWithoutOtherActiveOwnerFunc  func(ctx context.Context, userID string) ([]*model.Product, error)
+}
+
+func (m *MockProductStore) ListWithoutOtherActiveOwner(ctx context.Context, userID string) ([]*model.Product, error) {
+	if m == nil || m.ListWithoutOtherActiveOwnerFunc == nil {
+		return nil, nil
+	}
+	return m.ListWithoutOtherActiveOwnerFunc(ctx, userID)
 }
 
 func (m *MockProductStore) ListTwoFactorRequiredForUser(ctx context.Context, userID string) ([]*model.Product, error) {

@@ -55,6 +55,12 @@ func (c *PageUserController) Profile(w http.ResponseWriter, r *http.Request) {
 	user := middleware.UserFromContext(r.Context())
 	csrfToken := middleware.CSRFTokenFromContext(r.Context())
 
+	soleOwnerOf, err := c.user.SoleOwnerProducts(r.Context(), user.ID)
+	if err != nil {
+		http.Error(w, errorText(err), http.StatusInternalServerError)
+		return
+	}
+
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = userpage.ProfilePage(userpage.ProfileProps{
 		Meta: templates.PageMeta{
@@ -65,6 +71,7 @@ func (c *PageUserController) Profile(w http.ResponseWriter, r *http.Request) {
 		IsAdmin:     user.IsAdmin,
 		User:        user,
 		TwoFactor:   c.twoFactorCard(r, user, false),
+		SoleOwnerOf: soleOwnerOf,
 	}).Render(r.Context(), w)
 }
 

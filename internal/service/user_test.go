@@ -59,6 +59,10 @@ func newUserService(users *testutil.MockUserStore, sessions *testutil.MockSessio
 		sessions:    sessions,
 		settings:    settings,
 		invitations: invitations,
+		products:    &testutil.MockProductStore{},
+		productRoles: &testutil.MockProductRoleStore{
+			ListByUserIDFunc: func(context.Context, string) ([]*model.ProductRole, error) { return nil, nil },
+		},
 	}
 	// A nil *MockAuthProvider in the interface would not compare equal to nil.
 	if provider != nil {

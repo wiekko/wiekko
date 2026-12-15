@@ -26,6 +26,9 @@ type ProductStore interface {
 	// ListTwoFactorRequiredForUser returns the products the user is a member
 	// of that require two-factor authentication (SC-34), ordered by name.
 	ListTwoFactorRequiredForUser(ctx context.Context, userID string) ([]*model.Product, error)
+	// ListWithoutOtherActiveOwner returns the products the user owns that no
+	// other user with an active account owns, ordered by name (DF-14).
+	ListWithoutOtherActiveOwner(ctx context.Context, userID string) ([]*model.Product, error)
 }
 
 type productStore struct {
@@ -83,11 +86,25 @@ func (s *productStore) ResetActivationToSprints(ctx context.Context, productID s
 }
 
 func (s *productStore) ListTwoFactorRequiredForUser(ctx context.Context, userID string) ([]*model.Product, error) {
-	rows, err := s.db.QueryContext(ctx,
+	return s.queryProducts(ctx,
 		`SELECT `+prefixedProductColumns+` FROM products p
 		 JOIN product_roles pr ON pr.product_id = p.id
 		 WHERE pr.user_id = ? AND p.two_factor_required = ?
 		 ORDER BY p.name`, userID, true)
+}
+
+func (s *productStore) ListWithoutOtherActiveOwner(ctx context.Context, userID string) ([]*model.Product, error) {
+	return s.queryProducts(ctx,
+		`SELECT `+prefixedProductColumns+` FROM products p
+		 JOIN product_roles pr ON pr.product_id = p.id
+		 WHERE pr.user_id = ? AND pr.role = ? AND NOT EXISTS (
+		     SELECT 1 FROM product_roles o JOIN users u ON u.id = o.user_id
+		     WHERE o.product_id = p.id AND o.user_id <> pr.user_id AND o.role = ? AND u.status = ?)
+		 ORDER BY p.name`, userID, model.RoleOwner, model.RoleOwner, model.UserStatusActive)
+}
+
+func (s *productStore) queryProducts(ctx context.Context, query string, args ...any) ([]*model.Product, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

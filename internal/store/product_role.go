@@ -20,6 +20,9 @@ type ProductRoleStore interface {
 	Delete(ctx context.Context, userID, productID string) error
 	ListByProductID(ctx context.Context, productID string) ([]*model.ProductRole, error)
 	ListByUserID(ctx context.Context, userID string) ([]*model.ProductRole, error)
+	// HasOtherActiveOwner reports whether someone other than the user owns the
+	// product and has an active account (DF-14).
+	HasOtherActiveOwner(ctx context.Context, productID, userID string) (bool, error)
 }
 
 type productRoleStore struct {
@@ -85,6 +88,15 @@ func (s *productRoleStore) ListByProductID(ctx context.Context, productID string
 		roles = append(roles, &r)
 	}
 	return roles, rows.Err()
+}
+
+func (s *productRoleStore) HasOtherActiveOwner(ctx context.Context, productID, userID string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM product_roles pr JOIN users u ON u.id = pr.user_id
+		 WHERE pr.product_id = ? AND pr.user_id <> ? AND pr.role = ? AND u.status = ?`,
+		productID, userID, model.RoleOwner, model.UserStatusActive).Scan(&n)
+	return n > 0, err
 }
 
 func (s *productRoleStore) ListByUserID(ctx context.Context, userID string) ([]*model.ProductRole, error) {

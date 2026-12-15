@@ -19,9 +19,11 @@ type TeamMemberView struct {
 	Role        string
 	// IsSelf marks the viewer's own membership.
 	IsSelf bool
-	// IsLastOwner marks the product's only owner, who can be neither demoted
-	// nor removed (FR-177).
+	// IsLastOwner marks an owner without another one whose account is active;
+	// they can be neither demoted nor removed (FR-177, DF-14).
 	IsLastOwner bool
+	// Inactive is set when the member's account is not active, e.g. locked.
+	Inactive bool
 	// MissingTwoFactor is set when the product requires 2FA and the member
 	// has not set it up, so they cannot open the product (SC-34).
 	MissingTwoFactor bool
@@ -460,6 +462,11 @@ templ MemberRow(m TeamMemberView, props TeamProps) {
 			<div>
 				<p class="font-medium text-gray-900 dark:text-gray-100">
 					{ m.DisplayName }
+					if props.IsOwnerOrAdmin && m.Inactive {
+						<span title="This account is locked or about to be deleted. The member cannot sign in.">
+							@ui.Badge("Account inactive", "red")
+						</span>
+					}
 					if props.IsOwnerOrAdmin && m.MissingTwoFactor {
 						<span title="This product requires two-factor authentication. The member cannot open it until they set it up.">
 							@ui.Badge("2FA missing", "yellow")
