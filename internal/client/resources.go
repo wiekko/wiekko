@@ -208,8 +208,9 @@ type CampaignResult struct {
 	EnvironmentID   string `json:"environment_id"`
 	EnvironmentName string `json:"environment_name"`
 	Status          string `json:"status"`
-	DefectID        string `json:"defect_id"`
-	ExecutedAt      string `json:"executed_at"`
+	// DefectIDs are the defects explaining a failure.
+	DefectIDs  []string `json:"defect_ids"`
+	ExecutedAt string   `json:"executed_at"`
 }
 
 // Comment is a Markdown comment on any entity.

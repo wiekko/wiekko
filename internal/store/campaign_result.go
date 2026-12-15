@@ -57,22 +57,21 @@ type campaignResultStore struct {
 }
 
 const campaignResultSelect = `SELECT cr.id, cr.campaign_id, cr.campaign_test_id, ct.test_case_id, ct.title,
-	cr.environment_id, cr.environment_name, cr.status, cr.defect_id, cr.executed_by, cr.executed_at, cr.updated_at
+	cr.environment_id, cr.environment_name, cr.status, cr.executed_by, cr.executed_at, cr.updated_at
 	FROM campaign_results cr JOIN campaign_tests ct ON ct.id = cr.campaign_test_id`
 
 const campaignResultOrder = ` ORDER BY ct.title, ct.id, cr.environment_name, cr.id`
 
 func scanCampaignResult(sc scanner) (*model.CampaignResult, error) {
 	var cr model.CampaignResult
-	var testCaseID, envID, envName, defectID, executedBy, executedAt sql.NullString
+	var testCaseID, envID, envName, executedBy, executedAt sql.NullString
 	if err := sc.Scan(&cr.ID, &cr.CampaignID, &cr.CampaignTestID, &testCaseID, &cr.TestTitle,
-		&envID, &envName, &cr.Status, &defectID, &executedBy, &executedAt, &cr.UpdatedAt); err != nil {
+		&envID, &envName, &cr.Status, &executedBy, &executedAt, &cr.UpdatedAt); err != nil {
 		return nil, err
 	}
 	cr.TestCaseID = testCaseID.String
 	cr.EnvironmentID = envID.String
 	cr.EnvironmentName = envName.String
-	cr.DefectID = defectID.String
 	cr.ExecutedBy = executedBy.String
 	cr.ExecutedAt = executedAt.String
 	return &cr, nil
@@ -104,12 +103,14 @@ func (s *campaignResultStore) CreateBatch(ctx context.Context, results []*model.
 			cr.CampaignTestID = testID
 			if _, err := s.db.ExecContext(ctx,
 				`INSERT INTO campaign_results (id, campaign_id, campaign_test_id, environment_id, environment_name,
-				 status, defect_id, executed_by, executed_at, updated_at)
-				 VALUES (?, ?, ?, ?, (SELECT name FROM runtime_environments WHERE id = ?), ?, ?, ?, ?, ?)`,
+				 status, executed_by, executed_at, updated_at)
+				 VALUES (?, ?, ?, ?, (SELECT name FROM runtime_environments WHERE id = ?), ?, ?, ?, ?)`,
 				cr.ID, cr.CampaignID, testID, nullableText(cr.EnvironmentID), nullableText(cr.EnvironmentID),
-				cr.Status, nullableText(cr.DefectID), nullableText(cr.ExecutedBy), nullableText(cr.ExecutedAt),
-				cr.UpdatedAt,
+				cr.Status, nullableText(cr.ExecutedBy), nullableText(cr.ExecutedAt), cr.UpdatedAt,
 			); err != nil {
+				return err
+			}
+			if err := s.insertDefects(ctx, cr); err != nil {
 				return err
 			}
 		}
@@ -142,51 +143,97 @@ func (s *campaignResultStore) campaignTest(ctx context.Context, campaignID, test
 	return id, err
 }
 
+// Update stores a result's status, execution and defects.
 func (s *campaignResultStore) Update(ctx context.Context, cr *model.CampaignResult) error {
-	_, err := s.db.ExecContext(ctx,
-		`UPDATE campaign_results
-		 SET status = ?, defect_id = ?, executed_by = ?, executed_at = ?, updated_at = ?
-		 WHERE id = ?`,
-		cr.Status, nullableText(cr.DefectID), nullableText(cr.ExecutedBy),
-		nullableText(cr.ExecutedAt), cr.UpdatedAt, cr.ID,
-	)
-	return err
+	return s.db.InTx(ctx, func(ctx context.Context) error {
+		if _, err := s.db.ExecContext(ctx,
+			`UPDATE campaign_results
+			 SET status = ?, executed_by = ?, executed_at = ?, updated_at = ?
+			 WHERE id = ?`,
+			cr.Status, nullableText(cr.ExecutedBy), nullableText(cr.ExecutedAt), cr.UpdatedAt, cr.ID,
+		); err != nil {
+			return err
+		}
+		if _, err := s.db.ExecContext(ctx,
+			`DELETE FROM campaign_result_defects WHERE result_id = ?`, cr.ID); err != nil {
+			return err
+		}
+		return s.insertDefects(ctx, cr)
+	})
+}
+
+func (s *campaignResultStore) insertDefects(ctx context.Context, cr *model.CampaignResult) error {
+	for i, id := range cr.DefectIDs {
+		if _, err := s.db.ExecContext(ctx,
+			`INSERT INTO campaign_result_defects (result_id, defect_id, position) VALUES (?, ?, ?)`,
+			cr.ID, id, i); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *campaignResultStore) GetByID(ctx context.Context, id string) (*model.CampaignResult, error) {
-	cr, err := scanCampaignResult(s.db.QueryRowContext(ctx, campaignResultSelect+` WHERE cr.id = ?`, id))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("campaign result not found: %w", err)
-	}
-	if err != nil {
-		return nil, err
-	}
-	return cr, nil
+	return s.getBy(ctx, `cr.id = ?`, id)
 }
 
 func (s *campaignResultStore) GetByCampaignAndTestCase(ctx context.Context, campaignID, testCaseID, environmentID string) (*model.CampaignResult, error) {
-	query := campaignResultSelect + ` WHERE cr.campaign_id = ? AND ct.test_case_id = ?`
+	where := `cr.campaign_id = ? AND ct.test_case_id = ?`
 	args := []any{campaignID, testCaseID}
 
 	if environmentID == "" {
-		query += ` AND cr.environment_id IS NULL AND cr.environment_name IS NULL`
+		where += ` AND cr.environment_id IS NULL AND cr.environment_name IS NULL`
 	} else {
-		query += ` AND cr.environment_id = ?`
+		where += ` AND cr.environment_id = ?`
 		args = append(args, environmentID)
 	}
+	return s.getBy(ctx, where, args...)
+}
 
-	cr, err := scanCampaignResult(s.db.QueryRowContext(ctx, query, args...))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("campaign result not found: %w", err)
-	}
+func (s *campaignResultStore) getBy(ctx context.Context, where string, args ...any) (*model.CampaignResult, error) {
+	results, err := s.listBy(ctx, where, args...)
 	if err != nil {
 		return nil, err
 	}
-	return cr, nil
+	if len(results) == 0 {
+		return nil, fmt.Errorf("campaign result not found: %w", sql.ErrNoRows)
+	}
+	return results[0], nil
 }
 
-func (s *campaignResultStore) listBy(ctx context.Context, where string, arg string) ([]*model.CampaignResult, error) {
-	rows, err := s.db.QueryContext(ctx, campaignResultSelect+` WHERE `+where+campaignResultOrder, arg)
+// listBy returns the matching results with their defects.
+func (s *campaignResultStore) listBy(ctx context.Context, where string, args ...any) ([]*model.CampaignResult, error) {
+	results, err := s.scanResults(ctx, where, args...)
+	if err != nil || len(results) == 0 {
+		return nil, err
+	}
+	byID := make(map[string]*model.CampaignResult, len(results))
+	for _, cr := range results {
+		byID[cr.ID] = cr
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT result_id, defect_id FROM campaign_result_defects
+		 WHERE result_id IN (SELECT cr.id FROM campaign_results cr
+		   JOIN campaign_tests ct ON ct.id = cr.campaign_test_id WHERE `+where+`)
+		 ORDER BY result_id, position, defect_id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer closeRows(rows)
+	for rows.Next() {
+		var resultID, defectID string
+		if err := rows.Scan(&resultID, &defectID); err != nil {
+			return nil, err
+		}
+		if cr := byID[resultID]; cr != nil {
+			cr.DefectIDs = append(cr.DefectIDs, defectID)
+		}
+	}
+	return results, rows.Err()
+}
+
+func (s *campaignResultStore) scanResults(ctx context.Context, where string, args ...any) ([]*model.CampaignResult, error) {
+	rows, err := s.db.QueryContext(ctx, campaignResultSelect+` WHERE `+where+campaignResultOrder, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +259,7 @@ func (s *campaignResultStore) ListByTestCaseID(ctx context.Context, testCaseID s
 }
 
 func (s *campaignResultStore) ListByDefectID(ctx context.Context, defectID string) ([]*model.CampaignResult, error) {
-	return s.listBy(ctx, "cr.defect_id = ?", defectID)
+	return s.listBy(ctx, "cr.id IN (SELECT result_id FROM campaign_result_defects WHERE defect_id = ?)", defectID)
 }
 
 // DeleteByCampaignAndTestCase removes a test case from a campaign: its copy,

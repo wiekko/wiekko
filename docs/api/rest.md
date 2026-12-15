@@ -73,7 +73,7 @@ and must lie within the limit. `GET /api/v1/user/me/tokens` lists the tokens wit
 Wherever a path names a requirement, task, constraint, document or defect by ID, its identifier works as well:
 `GET /api/v1/products/{p}/defects/DF-17` is the same as using the defect's ID. Identifiers are not case
 sensitive. Responses carry both: `id` and `identifier`. Defect identifiers are also accepted for the
-`defect_id` of a campaign result and for the `owner_id` of comments and attachments on a defect. The
+`defect_ids` of a campaign result and for the `owner_id` of comments and attachments on a defect. The
 defect prefix is the product's `defect_prefix`, the document prefix (`DOC-3`) its `document_prefix`;
 `PATCH /api/v1/products/{p}` changes either. The two must differ from each other and from every category
 prefix of the product.
@@ -217,7 +217,24 @@ are JSON as usual.
 }
 ```
 
-and answers with `recorded`, `campaign`, `environment`, a `summary` (counts per status, per outcome, `defects_created`, `defects_reused`, `total`) and per-test `results` with `outcome` (`updated`, `unchanged`, `unknown_test_case`, `not_in_campaign`, `environment_required`, `not_recorded`), `defect` (`created`, `reused`) and the defect's `defect_id` and `defect_identifier`. Uploads are limited to 32 MiB and 50,000 results; statuses are `passed`, `failed` and `skipped`.
+and answers with `recorded`, `campaign`, `environment`, a `summary` (counts per status, per outcome, `defects_created`, `defects_reused`, `total`) and per-test `results` with `outcome` (`updated`, `unchanged`, `unknown_test_case`, `not_in_campaign`, `environment_required`, `not_recorded`), `defect` (`created`, `reused`) and the result's defects as `defect_ids` and `defect_identifiers` (`defect_id` and `defect_identifier` are the first of them). Uploads are limited to 32 MiB and 50,000 results; statuses are `passed`, `failed` and `skipped`.
+
+### Campaign results
+
+`PATCH /api/v1/products/{p}/campaigns/{c}/results/{r}` records a result in an active campaign:
+
+```json
+{"status": "failed", "defect_ids": ["DF-17", "DF-18"]}
+```
+
+- `failed` needs at least one defect. The list replaces the defects on the result, so send all of them to
+  add or remove one. Each is linked to the test case.
+- `passed` and `skipped` clear the defects. Other statuses keep them if the request names none.
+- Responses carry `defect_ids`. `defect_id` is the first of them, from before a result could have several;
+  a request may still send it instead of a list of one.
+- Events of a result have `defect_ids` (the defects after the change), `added_defect_ids` and
+  `removed_defect_ids`. Adding or removing a defect on a failed result is an event with the same
+  `from_status` and `to_status`.
 
 ### Deleting and locking accounts
 

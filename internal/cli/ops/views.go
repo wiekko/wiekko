@@ -161,9 +161,31 @@ type ResultView struct {
 	TestIdentifier string `json:"test_identifier,omitempty"`
 	Environment    string `json:"environment,omitempty"`
 	Status         string `json:"status"`
-	DefectID       string `json:"defect_id,omitempty"`
-	Defect         string `json:"defect,omitempty"` // the defect's identifier
-	ExecutedAt     string `json:"executed_at,omitempty"`
+	// Defects are the defects explaining a failure (FR-173).
+	Defects []DefectRef `json:"defects,omitempty"`
+	// DefectID and Defect (its identifier) are the first of Defects, kept for
+	// scripts from before a result could have several.
+	DefectID   string `json:"defect_id,omitempty"`
+	Defect     string `json:"defect,omitempty"`
+	ExecutedAt string `json:"executed_at,omitempty"`
+}
+
+// DefectRef names a defect; the identifier is empty if the token may not read
+// defects.
+type DefectRef struct {
+	ID         string `json:"id"`
+	Identifier string `json:"identifier,omitempty"`
+}
+
+// setDefects fills in the result's defects, given the product's defect
+// identifiers by ID.
+func (r *ResultView) setDefects(ids []string, identifiers map[string]string) {
+	for _, id := range ids {
+		r.Defects = append(r.Defects, DefectRef{ID: id, Identifier: identifiers[id]})
+	}
+	if len(r.Defects) > 0 {
+		r.DefectID, r.Defect = r.Defects[0].ID, r.Defects[0].Identifier
+	}
 }
 
 // CommentView is a comment with its author's username.

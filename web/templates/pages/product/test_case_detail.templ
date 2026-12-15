@@ -330,7 +330,7 @@ type TestCaseCampaignResultView struct {
 	CampaignName string
 	Environment  string
 	ExecutedBy   string
-	DefectTitle  string
+	Defects      []ResultDefect
 }
 
 // TestCaseCampaignsTabProps holds a test case's results across campaigns.
@@ -358,7 +358,7 @@ templ TestCaseCampaignsTabContent(props TestCaseCampaignsTabProps) {
 						Status
 					}
 					@ui.TableHeader() {
-						Defect
+						Defects
 					}
 					@ui.TableHeader() {
 						Tested By
@@ -392,14 +392,15 @@ templ TestCaseCampaignsTabContent(props TestCaseCampaignsTabProps) {
 								</span>
 							}
 							@ui.TableCellMuted() {
-								if view.Result.DefectID != "" {
+								for _, d := range view.Defects {
 									<a
-										href={ templ.SafeURL(fmt.Sprintf("/products/%s/defects/%s", props.ProductID, view.Result.DefectID)) }
-										class="text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
+										href={ templ.SafeURL(fmt.Sprintf("/products/%s/defects/%s", props.ProductID, d.ID)) }
+										class="block text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
 									>
-										{ view.DefectTitle }
+										{ d.Title }
 									</a>
-								} else {
+								}
+								if len(view.Defects) == 0 {
 									<span class="text-gray-400 dark:text-gray-500">&mdash;</span>
 								}
 							}

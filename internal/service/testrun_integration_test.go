@@ -10,6 +10,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -251,7 +252,7 @@ func TestIngestRun(t *testing.T) {
 			t.Errorf("TestA result: %+v", r)
 		}
 		linux, windows := e.result(c.ID, "TestMatrix", e.linux), e.result(c.ID, "TestMatrix", e.windows)
-		if linux.Status != "failed" || linux.DefectID == "" || windows.Status != model.CampaignResultStatusPending {
+		if linux.Status != "failed" || len(linux.DefectIDs) != 1 || windows.Status != model.CampaignResultStatusPending {
 			t.Errorf("matrix rows: linux %+v, windows %+v", linux, windows)
 		}
 
@@ -261,7 +262,7 @@ func TestIngestRun(t *testing.T) {
 		if len(defects) != 2 {
 			t.Fatalf("%d defects, want 2", len(defects))
 		}
-		d, err := e.svc.Backlog.GetDefect(e.ctx, e.admin, e.product, linux.DefectID)
+		d, err := e.svc.Backlog.GetDefect(e.ctx, e.admin, e.product, linux.DefectIDs[0])
 		must(t, err)
 		if d.Title != "Automated test failed: TestMatrix" || d.EnvironmentID != e.linux.ID || d.StatusID == "" ||
 			!strings.Contains(d.Description, "got 1, want 2") || !strings.Contains(d.Description, "4161949") ||
@@ -273,7 +274,7 @@ func TestIngestRun(t *testing.T) {
 		if len(links) != 1 || links[0].TargetID != e.tc["TestMatrix"].ID {
 			t.Errorf("defect links: %+v", links)
 		}
-		pd, err := e.svc.Backlog.GetDefect(e.ctx, e.admin, e.product, e.result(c.ID, "TestParent", nil).DefectID)
+		pd, err := e.svc.Backlog.GetDefect(e.ctx, e.admin, e.product, e.result(c.ID, "TestParent", nil).DefectIDs[0])
 		must(t, err)
 		if !strings.Contains(pd.Description, "boom") || !strings.Contains(pd.Description, "TestParent/two") {
 			t.Errorf("parent defect lacks the subtest output: %q", pd.Description)
@@ -327,18 +328,18 @@ func TestIngestRunRetestLoop(t *testing.T) {
 		pass := service.TestRunInput{Results: []service.TestRunResult{{TestIdentifier: "TestA", Status: "passed"}}}
 
 		e.ingest(fail)
-		first := e.result(c.ID, "TestA", nil).DefectID
+		first := e.result(c.ID, "TestA", nil).DefectIDs[0]
 		e.closeDefect(first)
 		if r := e.result(c.ID, "TestA", nil); r.Status != model.CampaignResultStatusRetest {
 			t.Fatalf("after closing the defect: %s, want retest", r.Status)
 		}
 		e.ingest(pass)
-		if r := e.result(c.ID, "TestA", nil); r.Status != "passed" || r.DefectID != "" {
+		if r := e.result(c.ID, "TestA", nil); r.Status != "passed" || len(r.DefectIDs) != 0 {
 			t.Fatalf("green run after fix: %+v", r)
 		}
 
 		rep := e.ingest(fail)
-		second := e.result(c.ID, "TestA", nil).DefectID
+		second := e.result(c.ID, "TestA", nil).DefectIDs[0]
 		if o := outcomeOf(t, rep, "TestA"); o.Defect != service.TestRunDefectCreated || second == first || second == "" {
 			t.Fatalf("regression: %+v, defect %s (first %s)", o, second, first)
 		}
@@ -348,11 +349,22 @@ func TestIngestRunRetestLoop(t *testing.T) {
 		_, err := e.svc.Testing.SetResultStatus(e.ctx, e.tester, e.product, c.ID, e.result(c.ID, "TestA", nil).ID, model.CampaignResultStatusBlocked, "")
 		must(t, err)
 		rep = e.ingest(fail)
-		if o := outcomeOf(t, rep, "TestA"); o.Defect != service.TestRunDefectReused || o.DefectID != second {
+		if o := outcomeOf(t, rep, "TestA"); o.Defect != service.TestRunDefectReused || !slices.Equal(o.DefectIDs, []string{second}) {
 			t.Errorf("open defect not reused: %+v", o)
 		}
-		if n := len(e.defects()); n != 2 {
-			t.Errorf("%d defects, want 2", n)
+
+		// With several defects on the result, the open ones are reused and
+		// the closed ones dropped (FR-173).
+		extra, err := e.svc.Backlog.CreateDefect(e.ctx, e.admin, service.CreateDefectInput{ProductID: e.product, Title: "Second cause"})
+		must(t, err)
+		_, err = e.svc.Testing.SetResultStatus(e.ctx, e.tester, e.product, c.ID, e.result(c.ID, "TestA", nil).ID, model.CampaignResultStatusBlocked, first, second, extra.ID)
+		must(t, err)
+		rep = e.ingest(fail)
+		if o := outcomeOf(t, rep, "TestA"); o.Defect != service.TestRunDefectReused || !slices.Equal(o.DefectIDs, []string{second, extra.ID}) || len(o.DefectIdentifiers) != 2 {
+			t.Errorf("open defects not reused: %+v", o)
+		}
+		if n := len(e.defects()); n != 3 {
+			t.Errorf("%d defects, want 3", n)
 		}
 	})
 }
@@ -366,7 +378,7 @@ func TestIngestRunDryRunAndValidation(t *testing.T) {
 		if rep.Recorded || !rep.DryRun || rep.Campaign == nil {
 			t.Fatalf("dry run report: %+v", rep)
 		}
-		if o := outcomeOf(t, rep, "TestMatrix"); o.Outcome != service.TestRunUpdated || o.Defect != service.TestRunDefectCreated || o.DefectID != "" {
+		if o := outcomeOf(t, rep, "TestMatrix"); o.Outcome != service.TestRunUpdated || o.Defect != service.TestRunDefectCreated || len(o.DefectIDs) != 0 {
 			t.Errorf("dry run TestMatrix: %+v", o)
 		}
 		if len(e.defects()) != 0 || len(e.events(c.ID)) != 0 || e.result(c.ID, "TestA", nil).Status != model.CampaignResultStatusPending {
@@ -407,7 +419,7 @@ func TestIngestRunTruncatesOutput(t *testing.T) {
 		c := e.campaign(false)
 		huge := strings.Repeat("noise ```line\n", 10000) + "THE ASSERTION THAT FAILED\n"
 		e.ingest(service.TestRunInput{Results: []service.TestRunResult{{TestIdentifier: "TestA", Status: "failed", Output: huge}}})
-		d, err := e.svc.Backlog.GetDefect(e.ctx, e.admin, e.product, e.result(c.ID, "TestA", nil).DefectID)
+		d, err := e.svc.Backlog.GetDefect(e.ctx, e.admin, e.product, e.result(c.ID, "TestA", nil).DefectIDs[0])
 		must(t, err)
 		if len(d.Description) > service.MaxTestOutput+1024 || !strings.Contains(d.Description, "THE ASSERTION THAT FAILED") ||
 			!strings.Contains(d.Description, "truncated") || !strings.Contains(d.Description, "\n````\n") {

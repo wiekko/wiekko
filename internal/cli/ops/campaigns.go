@@ -255,19 +255,21 @@ func (s *Session) ShowCampaign(ctx context.Context, ref string) (*CampaignDetail
 	var defectIDs map[string]string
 	d := &CampaignDetail{CampaignView: *view, Description: c.Description, Results: []ResultView{}}
 	for _, r := range results {
-		if r.DefectID != "" && defectIDs == nil {
+		if len(r.DefectIDs) > 0 && defectIDs == nil {
 			defectIDs = s.defectIdentifiers(ctx)
 		}
 		title := r.TestTitle
 		if r.TestCaseID == "" {
 			title += " (deleted)"
 		}
-		d.Results = append(d.Results, ResultView{
+		v := ResultView{
 			ID: r.ID, Campaign: c.Name, CampaignStatus: c.Status,
 			TestCase:       &Ref{ID: r.TestCaseID, Identifier: ShortID(r.TestCaseID), Title: title},
 			TestIdentifier: tcByID[r.TestCaseID].TestIdentifier, Environment: resultEnvironment(r, envNames),
-			Status: r.Status, DefectID: r.DefectID, Defect: defectIDs[r.DefectID], ExecutedAt: r.ExecutedAt,
-		})
+			Status: r.Status, ExecutedAt: r.ExecutedAt,
+		}
+		v.setDefects(r.DefectIDs, defectIDs)
+		d.Results = append(d.Results, v)
 	}
 	return d, nil
 }
@@ -507,7 +509,8 @@ type ResultChange struct {
 	TestCase    string `json:"test_case" jsonschema:"the test case: test identifier, short ID or ID"`
 	Environment string `json:"environment,omitempty" jsonschema:"runtime environment (name or ID); needed when the test case runs in several"`
 	Status      string `json:"status" jsonschema:"passed, failed, blocked, skipped, retest or pending"`
-	Defect      string `json:"defect,omitempty" jsonschema:"the defect a failure shows, e.g. DF-17; required for failed (report it with create_defect first)"`
+	// Defects are the defects a failure shows (FR-173).
+	Defects []string `json:"defects,omitempty" jsonschema:"the defects a failure shows, e.g. DF-17; failed needs at least one (report it with create_defect first). They replace the defects on the result, so name all of them"`
 }
 
 // RecordResult sets a campaign result's status (tester role). The result is
@@ -518,7 +521,7 @@ func (s *Session) RecordResult(ctx context.Context, in ResultChange) (*CampaignD
 	if !slices.Contains(resultStatuses, status) {
 		return nil, fmt.Errorf("status must be one of %s, not %q", strings.Join(resultStatuses, ", "), in.Status)
 	}
-	if status == "failed" && strings.TrimSpace(in.Defect) == "" {
+	if status == "failed" && len(in.Defects) == 0 {
 		return nil, errors.New("a failed result needs the defect it shows, e.g. DF-17")
 	}
 	if strings.TrimSpace(in.TestCase) == "" {
@@ -540,13 +543,13 @@ func (s *Session) RecordResult(ctx context.Context, in ResultChange) (*CampaignD
 		}
 		envID = e.ID
 	}
-	defectID := ""
-	if in.Defect != "" {
-		d, err := s.findDefect(ctx, in.Defect)
+	var defectIDs []string
+	for _, ref := range in.Defects {
+		d, err := s.findDefect(ctx, ref)
 		if err != nil {
 			return nil, err
 		}
-		defectID = d.ID
+		defectIDs = append(defectIDs, d.ID)
 	}
 	results, err := s.C.CampaignResults(ctx, s.ProductID, c.ID)
 	if err != nil {
@@ -574,7 +577,7 @@ func (s *Session) RecordResult(ctx context.Context, in ResultChange) (*CampaignD
 		}
 		return nil, fmt.Errorf("test case %s runs in several environments (%s); name one", in.TestCase, strings.Join(names, ", "))
 	}
-	if _, err := s.C.SetCampaignResult(ctx, s.ProductID, c.ID, candidates[0].ID, status, defectID); err != nil {
+	if _, err := s.C.SetCampaignResult(ctx, s.ProductID, c.ID, candidates[0].ID, status, defectIDs); err != nil {
 		return nil, err
 	}
 	return s.ShowCampaign(ctx, c.ID)

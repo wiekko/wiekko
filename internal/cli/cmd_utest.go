@@ -291,7 +291,15 @@ func writeRecorded(b *strings.Builder, rep *client.TestRunReport) {
 		}
 		line := fmt.Sprintf("  %-7s %s (%s → %s)", strings.ToUpper(o.Status), o.TestIdentifier, o.PreviousStatus, o.Status)
 		if o.Defect != "" {
-			line += fmt.Sprintf(", defect %s %s", defectRef(o.DefectIdentifier, o.DefectID), o.Defect)
+			var refs []string
+			for i, id := range o.DefectIDs {
+				ident := ""
+				if i < len(o.DefectIdentifiers) {
+					ident = o.DefectIdentifiers[i]
+				}
+				refs = append(refs, defectRef(ident, id))
+			}
+			line += fmt.Sprintf(", defect %s %s", strings.Join(refs, ", "), o.Defect)
 		}
 		b.WriteString(line + "\n")
 	}

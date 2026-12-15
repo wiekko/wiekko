@@ -240,7 +240,7 @@ func testSeed(t *testing.T, driver string, db *sql.DB) {
 		counts := map[string]int{}
 		for _, r := range results {
 			counts[r.Status]++
-			if r.Status == model.CampaignResultStatusFailed && r.DefectID == "" {
+			if r.Status == model.CampaignResultStatusFailed && len(r.DefectIDs) == 0 {
 				t.Errorf("failed result %s has no defect linked", r.ID)
 			}
 		}

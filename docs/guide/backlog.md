@@ -44,7 +44,7 @@ affects. From a defect's **Test Cases** tab you can link an existing test case o
 for it.
 
 Moving a defect into a closed status (such as *Done*) puts every failed result it explains back to
-*re-test* in its testing campaign; see [Testing](testing.md#the-defect-loop).
+*re-test* in its testing campaign, unless the result has another open defect; see [Testing](testing.md#the-defect-loop).
 
 ## Archiving
 

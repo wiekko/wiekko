@@ -15,8 +15,8 @@ memory against the product's automatic test cases; manual test cases are never t
 
 FR-121 requires a defect for every failed result. For automated runs, the server creates one per failing
 test, titled *Automated test failed: \<identifier\>*, with the run metadata and the test's captured
-output (the last 64 KiB, where the assertion usually is). An open defect already recorded on the result is
-reused instead. Defects are filed through the same service as manual ones, so they get the default
+output (the last 64 KiB, where the assertion usually is). Open defects already recorded on the result are
+reused instead, and closed ones are dropped, since they do not explain a new failure. Defects are filed through the same service as manual ones, so they get the default
 status, audit entries and validation.
 
 This keeps the FR-123 loop working without anyone in the web UI: closing the defect moves the result to

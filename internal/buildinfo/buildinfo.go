@@ -16,7 +16,9 @@ import (
 // APILevel is the revision of the /api/v1 contract this build implements (the
 // server) or requires (the CLI). It increases whenever the server adds API
 // surface the CLI depends on; removing or changing surface needs /api/v2.
-const APILevel = 1
+//
+// Level 2 (v1.2): several defects per campaign result (defect_ids, FR-173).
+const APILevel = 2
 
 // source is the version recorded in the source tree. `just release vX.Y.Z`
 // writes "vX.Y.Z" for the tagged release commit and "vX.Y.Z+dev" for the

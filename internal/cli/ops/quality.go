@@ -379,10 +379,12 @@ func (s *Session) ShowTestCase(ctx context.Context, ref string) (*TestCaseDetail
 	defectIDs := s.defectIdentifiers(ctx)
 	for _, r := range results {
 		c := byID[r.CampaignID]
-		d.Results = append(d.Results, ResultView{
+		v := ResultView{
 			Campaign: c.Name, CampaignStatus: c.Status, Environment: resultEnvironment(r, envNames),
-			Status: r.Status, DefectID: r.DefectID, Defect: defectIDs[r.DefectID], ExecutedAt: r.ExecutedAt,
-		})
+			Status: r.Status, ExecutedAt: r.ExecutedAt,
+		}
+		v.setDefects(r.DefectIDs, defectIDs)
+		d.Results = append(d.Results, v)
 	}
 
 	defects, err := s.C.TestCaseDefects(ctx, s.ProductID, tc.ID)
@@ -481,19 +483,21 @@ func (s *Session) CampaignStatus(ctx context.Context, ref string) (*CampaignStat
 			}
 		}
 		tc := tcByID[r.TestCaseID]
-		if r.DefectID != "" && defectIDs == nil {
+		if len(r.DefectIDs) > 0 && defectIDs == nil {
 			defectIDs = s.defectIdentifiers(ctx)
 		}
 		title := r.TestTitle
 		if r.TestCaseID == "" {
 			title += " (deleted)"
 		}
-		view.Attention = append(view.Attention, ResultView{
+		v := ResultView{
 			Campaign: c.Name, CampaignStatus: c.Status,
 			TestCase:       &Ref{ID: r.TestCaseID, Title: title},
 			TestIdentifier: tc.TestIdentifier, Environment: resultEnvironment(r, envNames),
-			Status: r.Status, DefectID: r.DefectID, Defect: defectIDs[r.DefectID], ExecutedAt: r.ExecutedAt,
-		})
+			Status: r.Status, ExecutedAt: r.ExecutedAt,
+		}
+		v.setDefects(r.DefectIDs, defectIDs)
+		view.Attention = append(view.Attention, v)
 	}
 	return &CampaignStatusView{Campaign: view}, nil
 }

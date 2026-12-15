@@ -8,6 +8,7 @@
 package render
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"strconv"
@@ -442,16 +443,9 @@ func Campaign(w io.Writer, v *ops.CampaignStatusView) error {
 		if r.TestCase != nil {
 			title = r.TestCase.Title
 		}
-		defect := ""
-		if r.DefectID != "" {
-			defect = r.Defect
-			if defect == "" { // the token may not read defects
-				defect = ops.ShortID(r.DefectID)
-			}
-		}
-		rows = append(rows, []string{title, dash(r.TestIdentifier), dash(r.Environment), r.Status, dash(defect)})
+		rows = append(rows, []string{title, dash(r.TestIdentifier), dash(r.Environment), r.Status, dash(resultDefects(r))})
 	}
-	d.table([]string{"Test case", "Test identifier", "Environment", "Result", "Defect"}, rows)
+	d.table([]string{"Test case", "Test identifier", "Environment", "Result", "Defects"}, rows)
 	return d.write(w)
 }
 
@@ -480,17 +474,20 @@ func CampaignDetail(w io.Writer, c *ops.CampaignDetail) error {
 		if r.TestCase != nil {
 			title, short = r.TestCase.Title, r.TestCase.Identifier
 		}
-		defect := ""
-		if r.DefectID != "" {
-			defect = r.Defect
-			if defect == "" { // the token may not read defects
-				defect = ops.ShortID(r.DefectID)
-			}
-		}
-		rows = append(rows, []string{dash(short), title, dash(r.TestIdentifier), dash(r.Environment), r.Status, dash(defect)})
+		rows = append(rows, []string{dash(short), title, dash(r.TestIdentifier), dash(r.Environment), r.Status, dash(resultDefects(r))})
 	}
-	d.table([]string{"Test case", "Title", "Test identifier", "Environment", "Result", "Defect"}, rows)
+	d.table([]string{"Test case", "Title", "Test identifier", "Environment", "Result", "Defects"}, rows)
 	return d.write(w)
+}
+
+// resultDefects lists a result's defects by identifier, or by short ID if the
+// token may not read defects.
+func resultDefects(r ops.ResultView) string {
+	var names []string
+	for _, d := range r.Defects {
+		names = append(names, cmp.Or(d.Identifier, ops.ShortID(d.ID)))
+	}
+	return strings.Join(names, ", ")
 }
 
 func campaignKV(d *doc, c *ops.CampaignView) {

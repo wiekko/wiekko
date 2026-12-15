@@ -33,7 +33,7 @@ func resultMenuProps(canExecute bool) CampaignResultMenuProps {
 			{
 				UserName: "Bob", FromStatus: model.CampaignResultStatusPassed,
 				ToStatus: model.CampaignResultStatusFailed, At: "2 Aug 2026, 10:00",
-				DefectID: "defect-001", DefectTitle: "Login is broken", IsOverride: true,
+				Defects: []EventDefect{{ID: "defect-001", Title: "Login is broken", Change: EventDefectAdded}}, IsOverride: true,
 			},
 		},
 	}
@@ -100,7 +100,7 @@ func TestCampaignHistoryRendersMixedEntries(t *testing.T) {
 					TestCase: "Login rejects a bad password", Environment: "linux",
 					FromStatus: model.CampaignResultStatusPassed,
 					ToStatus:   model.CampaignResultStatusFailed,
-					DefectID:   "defect-001", DefectTitle: "Login is broken",
+					Defects:    []EventDefect{{ID: "defect-001", Title: "Login is broken", Change: EventDefectAdded}},
 					IsOverride: true,
 				},
 				// Audit is nil here on purpose: the feed must survive it.

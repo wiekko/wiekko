@@ -64,12 +64,17 @@ Marking a result as **failed** always requires a defect that explains it: link a
 one on the spot. The search offers open defects only, those already linked to the test case first. The
 defect is linked to the test case automatically, also when a result is failed through the REST API.
 
+If a test fails for more than one reason, record all of them: open the failed result again and choose
+**Add defect**. The same panel lets you remove a defect as long as at least one stays. A removed defect is
+still linked to the test case. The result's history shows each defect that was added or removed.
+
 Automated tests record their results from CI instead; see [CI integration](../cli/ci-integration.md).
 
 ## The defect loop
 
 When a defect that explains failed results is moved into a closed status, those results move to
-**re-test**. They are not marked as passed automatically: a tester runs the check again and records the
+**re-test**. A result with several defects moves once the last of them is closed, or once you remove the
+last open one. Results are not marked as passed automatically: a tester runs the check again and records the
 outcome. For automated tests, the next green CI run does this.
 
 ## Progress and verdict

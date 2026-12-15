@@ -343,7 +343,7 @@ func campaignResultCommand() *command {
 		flags: func(fs *flag.FlagSet) {
 			fs.StringVar(&in.Campaign, "campaign", "", "campaign name or ID (default: the active one)")
 			fs.StringVar(&in.Environment, "env", "", "runtime environment, when the test case runs in several")
-			fs.StringVar(&in.Defect, "defect", "", "defect the failure shows, e.g. DF-17 (required for failed)")
+			fs.Var((*listFlag)(&in.Defects), "defect", "defect the failure shows, e.g. DF-17 (repeatable or comma-separated; failed needs at least one); replaces those on the result")
 		},
 		run: func(ctx context.Context, a *app, args []string) error {
 			if len(args) != 2 {

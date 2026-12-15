@@ -408,7 +408,7 @@ func TestCampaignResultStoreDefectLinkage(t *testing.T) {
 			t.Fatalf("GetByID: %v", err)
 		}
 		result.Status = model.CampaignResultStatusFailed
-		result.DefectID = defectID
+		result.DefectIDs = []string{defectID}
 		result.ExecutedAt = now
 		if err := results.Update(ctx, result); err != nil {
 			t.Fatalf("Update: %v", err)
@@ -426,7 +426,7 @@ func TestCampaignResultStoreDefectLinkage(t *testing.T) {
 			ID: uuid.New().String(), ResultID: resultID, CampaignID: c.ID,
 			FromStatus: model.CampaignResultStatusPending,
 			ToStatus:   model.CampaignResultStatusFailed,
-			DefectID:   defectID, CreatedAt: now,
+			DefectIDs:  []string{defectID}, AddedDefectIDs: []string{defectID}, CreatedAt: now,
 		}); err != nil {
 			t.Fatalf("event Create: %v", err)
 		}
@@ -451,8 +451,8 @@ func TestCampaignResultStoreDefectLinkage(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetByID after defect delete: %v", err)
 		}
-		if orphaned.DefectID != "" {
-			t.Fatalf("DefectID = %q, want empty after the defect was deleted", orphaned.DefectID)
+		if len(orphaned.DefectIDs) != 0 {
+			t.Fatalf("DefectIDs = %q, want none after the defect was deleted", orphaned.DefectIDs)
 		}
 		if orphaned.Status != model.CampaignResultStatusFailed {
 			t.Fatalf("Status = %q, want the result to keep its verdict", orphaned.Status)
@@ -492,8 +492,8 @@ func TestCampaignResultStoreDeleteByCampaignAndTestCase(t *testing.T) {
 }
 
 // The defect trail must survive the fact that a passing verdict clears the
-// result's defect: the closing event carries no defect_id, and a plain column
-// filter would drop exactly the row that proves the fix worked.
+// result's defect: the closing event names no defect, and a plain filter
+// on the defect would drop exactly the row that proves the fix worked.
 func TestCampaignResultEventStoreDefectTrail(t *testing.T) {
 	forEachDB(t, func(t *testing.T, db *DB) {
 		f := seedCampaignFixture(t, db)
@@ -525,9 +525,13 @@ func TestCampaignResultEventStoreDefectTrail(t *testing.T) {
 
 		record := func(resultID, from, to, defect, at string) {
 			t.Helper()
+			var defects []string
+			if defect != "" {
+				defects = []string{defect}
+			}
 			if err := events.Create(ctx, &model.CampaignResultEvent{
 				ID: uuid.New().String(), ResultID: resultID, CampaignID: c.ID,
-				FromStatus: from, ToStatus: to, DefectID: defect, CreatedAt: at,
+				FromStatus: from, ToStatus: to, DefectIDs: defects, CreatedAt: at,
 			}); err != nil {
 				t.Fatalf("event Create: %v", err)
 			}
@@ -559,10 +563,10 @@ func TestCampaignResultEventStoreDefectTrail(t *testing.T) {
 				t.Fatalf("trail[%d].ResultID = %q, want the verified result", i, trail[i].ResultID)
 			}
 		}
-		// The row that matters carries no defect_id and is only reachable through
+		// The row that matters names no defect and is only reachable through
 		// the result, which is the whole reason for the subquery.
-		if trail[2].DefectID != "" {
-			t.Fatalf("closing event DefectID = %q, want empty", trail[2].DefectID)
+		if len(trail[2].DefectIDs) != 0 {
+			t.Fatalf("closing event DefectIDs = %q, want none", trail[2].DefectIDs)
 		}
 	})
 }

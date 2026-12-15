@@ -12,15 +12,15 @@ wiekko utest --format junit reports/*.xml
 
 | Situation | Effect |
 |---|---|
-| Test passes / is skipped | Its campaign result is set to `passed` / `skipped`; a defect on the result is cleared |
-| Test fails | Result set to `failed`. An open defect already on the result is reused; otherwise a defect *Automated test failed: \<identifier\>* is created with the run metadata and the test's output (last 64 KiB), linked to the test case |
+| Test passes / is skipped | Its campaign result is set to `passed` / `skipped`; defects on the result are cleared |
+| Test fails | Result set to `failed`. Open defects already on the result are reused and closed ones dropped; without an open one, a defect *Automated test failed: \<identifier\>* is created with the run metadata and the test's output (last 64 KiB), linked to the test case |
 | Status unchanged since the last run | Nothing is written, so repeated CI runs do not flood the result history |
 | Subtests (`TestX/case`) without their own test case | Rolled up into `TestX`: any failure fails it, the failing subtests' output goes into the defect |
 | Test case runs per environment | Needs `--env NAME` matching a runtime environment of the product; other environments' results are untouched |
 | No automatic test case has the identifier, or the test case is not in the campaign | Not recorded, no defect; failures are still listed in the build log |
 | **No active campaign** | The upload is accepted, nothing is written (no results, events or defects), and the CLI prints `no active campaign — results not recorded` |
 
-The FR-123 loop works with automation: closing the defect moves the result to re-test, and the next green run marks it passed. A later failure files a new defect, since the old one is closed.
+The FR-123 loop works with automation: closing the last open defect of a result moves it to re-test, and the next green run marks it passed. A later failure files a new defect, since the old one is closed.
 
 Each status change is recorded in the result history with the token's user, the report format (`go-test`, `junit`), and the revision and branch.
 

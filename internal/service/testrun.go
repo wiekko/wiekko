@@ -12,8 +12,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/google/uuid"
-
 	"wiekko.net/internal/model"
 	"wiekko.net/internal/store"
 )
@@ -75,10 +73,11 @@ type TestRunOutcome struct {
 	TestCaseID     string
 	ResultID       string
 	PreviousStatus string
-	DefectID       string
-	// DefectIdentifier is the defect's identifier, e.g. DF-17 (FR-49).
-	DefectIdentifier string
-	Defect           string // TestRunDefectCreated, TestRunDefectReused or empty
+	// DefectIDs are the defects on the result; DefectIdentifiers are their
+	// identifiers, e.g. DF-17 (FR-49), empty for one that cannot be read.
+	DefectIDs         []string
+	DefectIdentifiers []string
+	Defect            string // TestRunDefectCreated, TestRunDefectReused or empty
 }
 
 // TestRunReport is the result of IngestRun.
@@ -186,7 +185,7 @@ func (s *TestRunService) IngestRun(ctx context.Context, user *model.User, in Tes
 			}
 			o.ResultID, o.PreviousStatus = row.ID, row.Status
 			if row.Status == g.status {
-				o.Outcome, o.DefectID = TestRunUnchanged, row.DefectID
+				o.Outcome, o.DefectIDs = TestRunUnchanged, row.DefectIDs
 				break
 			}
 			o.Outcome = TestRunUpdated
@@ -231,33 +230,38 @@ func (s *TestRunService) fillDefectIdentifiers(ctx context.Context, report *Test
 	seen := map[string]string{}
 	for i := range report.Outcomes {
 		o := &report.Outcomes[i]
-		if o.DefectID == "" {
-			continue
-		}
-		ident, ok := seen[o.DefectID]
-		if !ok {
-			if d, err := s.defects.GetByID(ctx, o.DefectID); err == nil {
-				ident = d.Identifier
+		for _, id := range o.DefectIDs {
+			ident, ok := seen[id]
+			if !ok {
+				if d, err := s.defects.GetByID(ctx, id); err == nil {
+					ident = d.Identifier
+				}
+				seen[id] = ident
 			}
-			seen[o.DefectID] = ident
+			o.DefectIdentifiers = append(o.DefectIdentifiers, ident)
 		}
-		o.DefectIdentifier = ident
 	}
 }
 
-// apply changes one result's status, filing or reusing a defect for a
-// failure. Without write it only fills in what would happen.
+// apply changes one result's status, filing a defect for a failure or reusing
+// the open ones on the result. Closed ones do not explain a new failure and are
+// dropped. Without write it only fills in what would happen.
 func (s *TestRunService) apply(ctx context.Context, user *model.User, in TestRunInput, report *TestRunReport,
 	campaign *model.TestingCampaign, tc *model.TestCase, g testGroup, row *model.CampaignResult, o *TestRunOutcome, write bool, now string) error {
-	defectID := ""
+	var defectIDs []string
 	if g.status == model.CampaignResultStatusFailed {
-		open, err := s.openDefect(ctx, row.DefectID)
-		if err != nil {
-			return err
+		for _, id := range row.DefectIDs {
+			open, err := defectOpen(ctx, s.defects, s.statuses, id)
+			if err != nil {
+				return err
+			}
+			if open {
+				defectIDs = append(defectIDs, id)
+			}
 		}
 		switch {
-		case open:
-			defectID, o.Defect = row.DefectID, TestRunDefectReused
+		case len(defectIDs) > 0:
+			o.Defect = TestRunDefectReused
 		case !write:
 			o.Defect = TestRunDefectCreated
 		default:
@@ -265,37 +269,25 @@ func (s *TestRunService) apply(ctx context.Context, user *model.User, in TestRun
 			if err != nil {
 				return err
 			}
-			defectID, o.Defect = d.ID, TestRunDefectCreated
+			defectIDs, o.Defect = []string{d.ID}, TestRunDefectCreated
 		}
-		o.DefectID = defectID
+		o.DefectIDs = defectIDs
 	}
 	if !write {
 		return nil
 	}
 
-	from := row.Status
-	row.Status = g.status
-	// Same rule as a tester's verdict: passing or skipping clears the defect.
-	row.DefectID = defectID
-	row.ExecutedBy = user.ID
-	row.ExecutedAt = now
+	before := *row
+	setVerdict(row, g.status, user.ID, now)
+	// Same rule as a tester's verdict: passing or skipping clears the defects.
+	row.DefectIDs = defectIDs
 	row.UpdatedAt = now
 	if err := s.results.Update(ctx, row); err != nil {
 		return fmt.Errorf("update campaign result: %w", err)
 	}
-	return s.events.Create(ctx, &model.CampaignResultEvent{
-		ID:         uuid.New().String(),
-		ResultID:   row.ID,
-		CampaignID: row.CampaignID,
-		UserID:     user.ID,
-		FromStatus: from,
-		ToStatus:   row.Status,
-		DefectID:   row.DefectID,
-		Source:     in.Source,
-		Revision:   in.Revision,
-		Branch:     in.Branch,
-		CreatedAt:  now,
-	})
+	ev := resultEvent(&before, row, user.ID, now)
+	ev.Source, ev.Revision, ev.Branch = in.Source, in.Revision, in.Branch
+	return s.events.Create(ctx, ev)
 }
 
 // fileDefect creates the defect explaining an automated failure and links it
@@ -322,12 +314,9 @@ func (s *TestRunService) fileDefect(ctx context.Context, user *model.User, in Te
 	return d, nil
 }
 
-// openDefect reports whether the defect exists and its status is not closed.
-func (s *TestRunService) openDefect(ctx context.Context, id string) (bool, error) {
-	if id == "" {
-		return false, nil
-	}
-	d, err := s.defects.GetByID(ctx, id)
+// defectOpen reports whether the defect exists and its status is not closed.
+func defectOpen(ctx context.Context, defects store.DefectStore, statuses store.StatusStore, id string) (bool, error) {
+	d, err := defects.GetByID(ctx, id)
 	if err != nil {
 		if isNotFound(err) {
 			return false, nil
@@ -337,7 +326,7 @@ func (s *TestRunService) openDefect(ctx context.Context, id string) (bool, error
 	if d.StatusID == "" {
 		return true, nil
 	}
-	st, err := s.statuses.GetByID(ctx, d.StatusID)
+	st, err := statuses.GetByID(ctx, d.StatusID)
 	if err != nil {
 		if isNotFound(err) {
 			return true, nil

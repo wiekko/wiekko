@@ -5321,12 +5321,12 @@ func (c *PageProductController) TestCaseCampaignsTab(w http.ResponseWriter, r *h
 			Environment:  resultEnvironment(result, envNames),
 			ExecutedBy:   c.resolveUserDisplayName(r, user, result.ExecutedBy),
 		}
-		if result.DefectID != "" {
-			if d, err := c.backlog.GetDefect(r.Context(), user, productID, result.DefectID); err == nil {
-				view.DefectTitle = defectLabel(d)
-			} else {
-				view.DefectTitle = "Defect"
+		for _, id := range result.DefectIDs {
+			title := "Defect"
+			if d, err := c.backlog.GetDefect(r.Context(), user, productID, id); err == nil {
+				title = defectLabel(d)
 			}
+			view.Defects = append(view.Defects, productpage.ResultDefect{ID: id, Title: title})
 		}
 		views = append(views, view)
 	}
@@ -7153,7 +7153,8 @@ func (c *PageProductController) buildDefectOverview(r *http.Request, user *model
 //
 // The trail deliberately includes events that no longer name the defect — a
 // passing verdict clears the link, and that pass is the whole point of the
-// section.
+// section. Only when a tester took the defect off a failed result does the
+// journey end there: what follows says nothing about this defect (FR-173).
 func (c *PageProductController) buildDefectVerification(r *http.Request, user *model.User, productID, defectID string) []productpage.DefectVerificationGroup {
 	events, _ := c.testing.ListVerificationEvents(r.Context(), user, productID, defectID)
 	if len(events) == 0 {
@@ -7191,7 +7192,7 @@ func (c *PageProductController) buildDefectVerification(r *http.Request, user *m
 
 	groups := make([]productpage.DefectVerificationGroup, 0, len(order))
 	for _, resultID := range order {
-		resultEvents := byResult[resultID]
+		resultEvents := untilDefectRemoved(byResult[resultID], defectID)
 		group := productpage.DefectVerificationGroup{
 			CampaignName: campaignNames[resultEvents[0].CampaignID],
 			Verified:     resultEvents[len(resultEvents)-1].ToStatus == model.CampaignResultStatusPassed,
@@ -7211,13 +7212,33 @@ func (c *PageProductController) buildDefectVerification(r *http.Request, user *m
 				FromStatus: ev.FromStatus,
 				ToStatus:   ev.ToStatus,
 				At:         formatTimestamp(ev.CreatedAt),
-				IsOverride: isOverride(previousUser, ev.UserID),
+				IsOverride: !ev.DefectsChanged() && isOverride(previousUser, ev.UserID),
+
+				DefectsChanged: ev.DefectsChanged(),
 			})
-			previousUser = ev.UserID
+			if !ev.DefectsChanged() {
+				previousUser = ev.UserID
+			}
 		}
 		groups = append(groups, group)
 	}
 	return groups
+}
+
+// untilDefectRemoved cuts a result's events after the one that took the defect
+// off the failed result, unless it was put back later.
+func untilDefectRemoved(events []*model.CampaignResultEvent, defectID string) []*model.CampaignResultEvent {
+	end := len(events)
+	for i, ev := range events {
+		switch {
+		case slices.Contains(ev.DefectIDs, defectID):
+			end = len(events)
+		case ev.FromStatus == model.CampaignResultStatusFailed && slices.Contains(ev.RemovedDefectIDs, defectID) &&
+			(ev.ToStatus == model.CampaignResultStatusFailed || ev.ToStatus == model.CampaignResultStatusRetest):
+			end = i + 1
+		}
+	}
+	return events[:end]
 }
 
 // DefectCreateForm renders GET /products/{id}/defects/new.

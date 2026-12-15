@@ -172,7 +172,11 @@ type TestRunOutcome struct {
 	DefectID       string `json:"defect_id,omitempty"`
 	// DefectIdentifier is the defect's identifier, e.g. DF-17.
 	DefectIdentifier string `json:"defect_identifier,omitempty"`
-	Defect           string `json:"defect,omitempty"`
+	// DefectIDs and DefectIdentifiers are all defects on the result; the
+	// fields above are the first of them.
+	DefectIDs         []string `json:"defect_ids,omitempty"`
+	DefectIdentifiers []string `json:"defect_identifiers,omitempty"`
+	Defect            string   `json:"defect,omitempty"`
 }
 
 // IngestTestRun uploads a test run (tester role). With no active campaign

@@ -93,7 +93,7 @@ older defect can have the same number as a requirement or task, such as `DF-12` 
   pyramid** (by default Unit, Integration, End-to-End).
 - A **testing campaign** is one round of testing: a selection of test cases, each with a result per
   environment. Results start as *pending* and become *passed*, *failed*, *blocked*, *skipped* or *re-test*.
-  A failed result always names the defect that explains it.
+  A failed result always names the defect, or defects, that explain it.
 
 See [Testing](testing.md).
 

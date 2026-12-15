@@ -607,21 +607,32 @@ func (c *TestingController) UpdateResult(w http.ResponseWriter, r *http.Request)
 	campaignID := r.PathValue("id")
 	resultID := r.PathValue("resultId")
 
+	// defect_id is the form from before a result could have several defects
+	// (FR-173): the same as a list of one.
 	var req struct {
-		Status   string `json:"status"`
-		DefectID string `json:"defect_id"`
+		Status    string   `json:"status"`
+		DefectID  string   `json:"defect_id"`
+		DefectIDs []string `json:"defect_ids"`
 	}
 	if !httputil.DecodeJSON(w, r, &req) {
 		return
 	}
-
-	defectID, err := resolveDefect(r, c.defectRef, req.DefectID)
-	if err != nil {
-		writeServiceError(w, err)
+	if req.DefectID != "" && len(req.DefectIDs) > 0 {
+		httputil.Error(w, http.StatusBadRequest, "INVALID_FIELDS", "give either defect_ids or defect_id, not both")
 		return
 	}
 
-	item, err := c.testing.SetResultStatus(r.Context(), user, productID, campaignID, resultID, req.Status, defectID)
+	defectIDs := make([]string, 0, len(req.DefectIDs)+1)
+	for _, ref := range append(req.DefectIDs, req.DefectID) {
+		id, err := resolveDefect(r, c.defectRef, ref)
+		if err != nil {
+			writeServiceError(w, err)
+			return
+		}
+		defectIDs = append(defectIDs, id)
+	}
+
+	item, err := c.testing.SetResultStatus(r.Context(), user, productID, campaignID, resultID, req.Status, defectIDs...)
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -683,7 +694,8 @@ func campaignResultToJSON(cr *model.CampaignResult) map[string]any {
 		"environment_id":   cr.EnvironmentID,
 		"environment_name": cr.EnvironmentName,
 		"status":           cr.Status,
-		"defect_id":        cr.DefectID,
+		"defect_ids":       nonNil(cr.DefectIDs),
+		"defect_id":        firstID(cr.DefectIDs), // before FR-173 a result had one
 		"executed_by":      cr.ExecutedBy,
 		"executed_at":      cr.ExecutedAt,
 		"updated_at":       cr.UpdatedAt,
@@ -698,7 +710,26 @@ func campaignResultEventToJSON(ev *model.CampaignResultEvent) map[string]any {
 		"user_id":     ev.UserID,
 		"from_status": ev.FromStatus,
 		"to_status":   ev.ToStatus,
-		"defect_id":   ev.DefectID,
-		"created_at":  ev.CreatedAt,
+		// The defects on the result after the change, and what it changed.
+		"defect_ids":         nonNil(ev.DefectIDs),
+		"added_defect_ids":   nonNil(ev.AddedDefectIDs),
+		"removed_defect_ids": nonNil(ev.RemovedDefectIDs),
+		"defect_id":          firstID(ev.DefectIDs), // before FR-173 a result had one
+		"created_at":         ev.CreatedAt,
 	}
+}
+
+// nonNil makes an empty list render as [] instead of null.
+func nonNil(ids []string) []string {
+	if ids == nil {
+		return []string{}
+	}
+	return ids
+}
+
+func firstID(ids []string) string {
+	if len(ids) == 0 {
+		return ""
+	}
+	return ids[0]
 }

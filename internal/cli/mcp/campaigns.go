@@ -84,7 +84,7 @@ func registerCampaignWriteTools(s *sdk.Server, h *handlers) {
 		})
 	writeTool(s, h, "record_test_result", "Record a test result",
 		"Record the outcome of running a test case in a campaign (the active one if campaign is omitted): passed, failed, blocked, skipped, retest or pending. "+
-			"A failed result needs the defect it shows; check list_defects and report a new one with create_defect first. "+
+			"A failed result needs the defects it shows, at least one; check list_defects and report a new one with create_defect first. They replace the defects already on the result. "+
 			"Name the environment when the test case runs in several. Requires the tester role. Returns the campaign.",
 		true,
 		func(ctx context.Context, sess *ops.Session, in ops.ResultChange) (*ops.CampaignDetail, func(io.Writer) error, error) {

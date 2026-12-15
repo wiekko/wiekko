@@ -314,6 +314,7 @@ func mountPages(mux *http.ServeMux, svc *service.Services, cookieSecure bool, ma
 	mux.Handle("GET /products/{id}/campaigns/{campaignId}/results/{resultId}/fail-search", pageAuthed(http.HandlerFunc(productCtrl.CampaignResultFailSearch)))
 	mux.Handle("GET /products/{id}/campaigns/{campaignId}/results/{resultId}/defect-modal", pageAuthed(http.HandlerFunc(productCtrl.CampaignResultDefectModal)))
 	mux.Handle("POST /products/{id}/campaigns/{campaignId}/results/{resultId}/defect", pageAuthed(http.HandlerFunc(productCtrl.CampaignResultFailWithDefect)))
+	mux.Handle("DELETE /products/{id}/campaigns/{campaignId}/results/{resultId}/defects/{defectId}", pageAuthed(http.HandlerFunc(productCtrl.CampaignResultRemoveDefect)))
 
 	// Requirement pages.
 	mux.Handle("GET /products/{id}/requirements", pageAuthed(http.HandlerFunc(productCtrl.Requirements)))

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -528,15 +529,15 @@ func (c *PageProductController) buildResultHistory(r *http.Request, user *model.
 	entries := make([]productpage.CampaignHistoryEntry, 0, len(events))
 	for _, ev := range events {
 		entry := productpage.CampaignHistoryEntry{
-			Kind:        "result",
-			At:          formatTimestamp(ev.CreatedAt),
-			RawAt:       ev.CreatedAt,
-			UserName:    eventActorName(names, ev.UserID),
-			FromStatus:  ev.FromStatus,
-			ToStatus:    ev.ToStatus,
-			DefectID:    ev.DefectID,
-			DefectTitle: defects[ev.DefectID],
-			IsOverride:  isOverride(previousUser[ev.ResultID], ev.UserID),
+			Kind:           "result",
+			At:             formatTimestamp(ev.CreatedAt),
+			RawAt:          ev.CreatedAt,
+			UserName:       eventActorName(names, ev.UserID),
+			FromStatus:     ev.FromStatus,
+			ToStatus:       ev.ToStatus,
+			Defects:        eventDefects(ev, defects),
+			DefectsChanged: ev.DefectsChanged(),
+			IsOverride:     !ev.DefectsChanged() && isOverride(previousUser[ev.ResultID], ev.UserID),
 			IsRetest: ev.ToStatus == model.CampaignResultStatusRetest ||
 				ev.FromStatus == model.CampaignResultStatusRetest,
 		}
@@ -548,7 +549,9 @@ func (c *PageProductController) buildResultHistory(r *http.Request, user *model.
 			entry.Environment = resultEnvironment(result, envs)
 		}
 		entries = append(entries, entry)
-		previousUser[ev.ResultID] = ev.UserID
+		if !ev.DefectsChanged() { // the verdict is still the previous tester's
+			previousUser[ev.ResultID] = ev.UserID
+		}
 	}
 	return entries
 }
@@ -905,31 +908,39 @@ func normalizeFormDate(value string) string {
 // CampaignResultStatusMenu renders GET .../results/{resultId}/status-menu.
 func (c *PageProductController) CampaignResultStatusMenu(w http.ResponseWriter, r *http.Request) {
 	user := middleware.UserFromContext(r.Context())
-	productID := r.PathValue("id")
-	campaignID := r.PathValue("campaignId")
-	resultID := r.PathValue("resultId")
+	props, err := c.resultPanelProps(r, user, r.PathValue("id"), r.PathValue("campaignId"), r.PathValue("resultId"))
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
 
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = productpage.CampaignResultStatusMenu(props).Render(r.Context(), w)
+}
+
+// resultPanelProps loads one result's panel: status picker, defects and change
+// log.
+func (c *PageProductController) resultPanelProps(r *http.Request, user *model.User, productID, campaignID, resultID string) (productpage.CampaignResultMenuProps, error) {
+	var none productpage.CampaignResultMenuProps
 	_, role, err := c.loadProductWithRole(r, user, productID)
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
+		return none, err
 	}
-
 	campaign, err := c.testing.GetCampaign(r.Context(), user, productID, campaignID)
-	if err != nil || campaign.ProductID != productID {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
+	if err != nil {
+		return none, err
 	}
-
+	if campaign.ProductID != productID {
+		return none, service.ErrNotFound
+	}
 	result, tc, err := c.loadResultWithTestCase(r, user, productID, campaignID, resultID)
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
+		return none, err
 	}
 
 	// The panel is readable at viewer level so a closed campaign can still be
 	// traced back; only the status picker is gated (FR-124). The write itself is
-	// authorized again in SetResultStatus.
+	// authorized again in the service.
 	canExecute := campaign.Status == model.CampaignStatusActive && c.canExecuteTests(user, role)
 
 	events, _ := c.testing.ListEventsForResult(r.Context(), user, productID, campaignID, resultID)
@@ -945,8 +956,17 @@ func (c *PageProductController) CampaignResultStatusMenu(w http.ResponseWriter, 
 		}
 	}
 
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_ = productpage.CampaignResultStatusMenu(productpage.CampaignResultMenuProps{
+	var defects []productpage.ResultDefect
+	if len(result.DefectIDs) > 0 {
+		closed := c.closedStatusIDs(r, user, productID, "defect")
+		for _, id := range result.DefectIDs {
+			if d, err := c.backlog.GetDefect(r.Context(), user, productID, id); err == nil {
+				defects = append(defects, productpage.ResultDefect{ID: d.ID, Title: defectLabel(d), Closed: closed[d.StatusID]})
+			}
+		}
+	}
+
+	return productpage.CampaignResultMenuProps{
 		Description: description,
 		ProductID:   productID,
 		CampaignID:  campaignID,
@@ -956,8 +976,9 @@ func (c *PageProductController) CampaignResultStatusMenu(w http.ResponseWriter, 
 		GroupBy:     matrixGrouping(r),
 		CSRFToken:   middleware.CSRFTokenFromContext(r.Context()),
 		CanExecute:  canExecute,
+		Defects:     defects,
 		Events:      c.buildResultEventViews(r, user, productID, events),
-	}).Render(r.Context(), w)
+	}, nil
 }
 
 // buildResultEventViews turns the raw change log into display rows, resolving
@@ -975,17 +996,17 @@ func (c *PageProductController) buildResultEventViews(r *http.Request, user *mod
 	previousUser := ""
 	for _, ev := range events {
 		views = append(views, productpage.ResultEventView{
-			UserName:   eventActorName(names, ev.UserID),
-			FromStatus: ev.FromStatus,
-			ToStatus:   ev.ToStatus,
-			DefectID:   ev.DefectID,
-			// A defect that has since been deleted leaves no title, and the row
-			// simply drops the link rather than showing a bare id.
-			DefectTitle: defects[ev.DefectID],
-			At:          formatTimestamp(ev.CreatedAt),
-			IsOverride:  isOverride(previousUser, ev.UserID),
+			UserName:       eventActorName(names, ev.UserID),
+			FromStatus:     ev.FromStatus,
+			ToStatus:       ev.ToStatus,
+			Defects:        eventDefects(ev, defects),
+			DefectsChanged: ev.DefectsChanged(),
+			At:             formatTimestamp(ev.CreatedAt),
+			IsOverride:     !ev.DefectsChanged() && isOverride(previousUser, ev.UserID),
 		})
-		previousUser = ev.UserID
+		if !ev.DefectsChanged() { // the verdict is still the previous tester's
+			previousUser = ev.UserID
+		}
 	}
 	return views
 }
@@ -1019,14 +1040,41 @@ func defectLabel(d *model.Defect) string {
 func (c *PageProductController) defectTitleMap(r *http.Request, user *model.User, productID string, events []*model.CampaignResultEvent) map[string]string {
 	titles := make(map[string]string)
 	for _, ev := range events {
-		if ev.DefectID == "" || titles[ev.DefectID] != "" {
-			continue
-		}
-		if d, err := c.backlog.GetDefect(r.Context(), user, productID, ev.DefectID); err == nil {
-			titles[ev.DefectID] = defectLabel(d)
+		for _, id := range slices.Concat(ev.DefectIDs, ev.RemovedDefectIDs) {
+			if titles[id] != "" {
+				continue
+			}
+			if d, err := c.backlog.GetDefect(r.Context(), user, productID, id); err == nil {
+				titles[id] = defectLabel(d)
+			}
 		}
 	}
 	return titles
+}
+
+// eventDefects lists the defects an event names, with what it did to them. An
+// event that only changed the defects leaves out the ones it did not touch. A
+// defect without a title cannot be read and is dropped rather than shown as a
+// bare ID.
+func eventDefects(ev *model.CampaignResultEvent, titles map[string]string) []productpage.EventDefect {
+	var out []productpage.EventDefect
+	add := func(id, change string) {
+		if titles[id] != "" {
+			out = append(out, productpage.EventDefect{ID: id, Title: titles[id], Change: change})
+		}
+	}
+	for _, id := range ev.DefectIDs {
+		switch {
+		case slices.Contains(ev.AddedDefectIDs, id):
+			add(id, productpage.EventDefectAdded)
+		case !ev.DefectsChanged():
+			add(id, "")
+		}
+	}
+	for _, id := range ev.RemovedDefectIDs {
+		add(id, productpage.EventDefectRemoved)
+	}
+	return out
 }
 
 // CampaignResultSetStatus handles POST .../results/{resultId}/status.
@@ -1041,14 +1089,59 @@ func (c *PageProductController) CampaignResultSetStatus(w http.ResponseWriter, r
 		return
 	}
 
-	_, err := c.testing.SetResultStatus(r.Context(), user, productID, campaignID, resultID,
-		r.FormValue("status"), r.FormValue("defect_id"))
+	before, _, err := c.loadResultWithTestCase(r, user, productID, campaignID, resultID)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+
+	if status := r.FormValue("status"); status == model.CampaignResultStatusFailed {
+		_, err = c.testing.FailResult(r.Context(), user, productID, campaignID, resultID, r.FormValue("defect_id"))
+	} else {
+		_, err = c.testing.SetResultStatus(r.Context(), user, productID, campaignID, resultID, status, r.FormValue("defect_id"))
+	}
 	if err != nil {
 		http.Error(w, errorText(err), http.StatusConflict)
 		return
 	}
 
+	c.writeResultChanged(w, r, user, productID, campaignID, before)
+}
+
+// CampaignResultRemoveDefect handles DELETE .../results/{resultId}/defects/{defectId}:
+// it takes one of several defects off a failed result (FR-173).
+func (c *PageProductController) CampaignResultRemoveDefect(w http.ResponseWriter, r *http.Request) {
+	user := middleware.UserFromContext(r.Context())
+	productID := r.PathValue("id")
+	campaignID := r.PathValue("campaignId")
+	resultID := r.PathValue("resultId")
+
+	before, _, err := c.loadResultWithTestCase(r, user, productID, campaignID, resultID)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if _, err := c.testing.RemoveResultDefect(r.Context(), user, productID, campaignID, resultID, r.PathValue("defectId")); err != nil {
+		http.Error(w, errorText(err), http.StatusConflict)
+		return
+	}
+
+	c.writeResultChanged(w, r, user, productID, campaignID, before)
+}
+
+// writeResultChanged repaints the matrix after a change to a result. A new
+// verdict closes the dialog; a result that was failed before and only had its
+// defects changed returns to its panel, where the tester can go on.
+func (c *PageProductController) writeResultChanged(w http.ResponseWriter, r *http.Request, user *model.User, productID, campaignID string, before *model.CampaignResult) {
 	c.writeCampaignMatrixTabOOB(w, r, user, productID, campaignID)
+	if before.Status != model.CampaignResultStatusFailed {
+		return
+	}
+	// The change is saved: if the panel cannot be loaded, the dialog closes.
+	if props, err := c.resultPanelProps(r, user, productID, campaignID, before.ID); err == nil &&
+		(props.Result.Status == model.CampaignResultStatusFailed || r.Method == http.MethodDelete) {
+		_ = productpage.CampaignResultStatusMenu(props).Render(r.Context(), w)
+	}
 }
 
 // CampaignResultFailModal renders GET .../results/{resultId}/fail-modal, the
@@ -1069,7 +1162,7 @@ func (c *PageProductController) CampaignResultFailModal(w http.ResponseWriter, r
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	_, tc, err := c.loadResultWithTestCase(r, user, productID, campaignID, resultID)
+	result, tc, err := c.loadResultWithTestCase(r, user, productID, campaignID, resultID)
 	if err != nil {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
@@ -1077,12 +1170,13 @@ func (c *PageProductController) CampaignResultFailModal(w http.ResponseWriter, r
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = productpage.CampaignResultFailModal(productpage.CampaignResultFailProps{
-		ProductID:  productID,
-		CampaignID: campaignID,
-		ResultID:   resultID,
-		TestCase:   tc,
-		GroupBy:    matrixGrouping(r),
-		CSRFToken:  middleware.CSRFTokenFromContext(r.Context()),
+		ProductID:     productID,
+		CampaignID:    campaignID,
+		ResultID:      resultID,
+		TestCase:      tc,
+		GroupBy:       matrixGrouping(r),
+		CSRFToken:     middleware.CSRFTokenFromContext(r.Context()),
+		AlreadyFailed: result.Status == model.CampaignResultStatusFailed,
 	}).Render(r.Context(), w)
 }
 
@@ -1129,7 +1223,7 @@ func (c *PageProductController) CampaignResultFailSearch(w http.ResponseWriter, 
 		if query != "" && !strings.Contains(strings.ToLower(d.Title), query) && !strings.Contains(strings.ToLower(d.Identifier), query) {
 			continue
 		}
-		cand := productpage.FailDefectCandidate{Defect: d, LinkedToTestCase: linkedIDs[d.ID], Current: d.ID == result.DefectID}
+		cand := productpage.FailDefectCandidate{Defect: d, LinkedToTestCase: linkedIDs[d.ID], Current: slices.Contains(result.DefectIDs, d.ID)}
 		if cand.LinkedToTestCase {
 			first = append(first, cand)
 		} else {
@@ -1139,11 +1233,12 @@ func (c *PageProductController) CampaignResultFailSearch(w http.ResponseWriter, 
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = productpage.CampaignResultFailResults(productpage.CampaignResultFailProps{
-		ProductID:  productID,
-		CampaignID: campaignID,
-		ResultID:   resultID,
-		GroupBy:    matrixGrouping(r),
-		CSRFToken:  middleware.CSRFTokenFromContext(r.Context()),
+		ProductID:     productID,
+		CampaignID:    campaignID,
+		ResultID:      resultID,
+		GroupBy:       matrixGrouping(r),
+		CSRFToken:     middleware.CSRFTokenFromContext(r.Context()),
+		AlreadyFailed: result.Status == model.CampaignResultStatusFailed,
 	}, append(first, rest...)).Render(r.Context(), w)
 }
 
@@ -1286,13 +1381,12 @@ func (c *PageProductController) CampaignResultFailWithDefect(w http.ResponseWrit
 		return
 	}
 
-	if _, err := c.testing.SetResultStatus(r.Context(), user, productID, campaignID, resultID,
-		model.CampaignResultStatusFailed, defect.ID); err != nil {
+	if _, err := c.testing.FailResult(r.Context(), user, productID, campaignID, resultID, defect.ID); err != nil {
 		rerender("created defect but failed to record the result: " + errorText(err))
 		return
 	}
 
-	c.writeCampaignMatrixTabOOB(w, r, user, productID, campaignID)
+	c.writeResultChanged(w, r, user, productID, campaignID, result)
 }
 
 // writeCampaignMatrixTabOOB repaints the matrix out of band, which also clears

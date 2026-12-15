@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,7 +26,8 @@ type TestingService struct {
 	campaigns       store.TestingCampaignStore
 	campaignResults store.CampaignResultStore
 	campaignEvents  store.CampaignResultEventStore
-	defects         store.DefectStore // a failure's defect is linked to the test case (FR-121)
+	defects         store.DefectStore // a failure's defects are linked to the test case (FR-121)
+	statuses        store.StatusStore // whether a failure's defects are closed (FR-123, FR-173)
 	comments        ownerPurger
 	audit           store.AuditStore
 	authz           *Authorizer
@@ -982,24 +984,95 @@ func (s *TestingService) ListCampaignProgress(ctx context.Context, user *model.U
 
 // SetResultStatus records a tester's verdict on one campaign result. Results are
 // writable only while their campaign is active (FR-124), and marking one failed
-// requires a defect that explains the failure (FR-121). Requires tester role.
-func (s *TestingService) SetResultStatus(ctx context.Context, user *model.User, productID, campaignID, resultID, status, defectID string) (*model.CampaignResult, error) {
-	if _, err := s.authz.RequireRole(ctx, user, productID, model.RoleTester); err != nil {
-		return nil, err
-	}
-	if err := s.owns.require(ctx, productID, ref{kindDefect, defectID}); err != nil {
-		return nil, err
-	}
-
+// requires the defects that explain the failure (FR-121); they replace the ones
+// on record. Requires tester role.
+func (s *TestingService) SetResultStatus(ctx context.Context, user *model.User, productID, campaignID, resultID, status string, defectIDs ...string) (*model.CampaignResult, error) {
+	defectIDs = distinctIDs(defectIDs)
 	if !model.ValidCampaignResultStatus(status) {
 		return nil, fmt.Errorf("invalid campaign result status: %q", status)
 	}
-	if status == model.CampaignResultStatusFailed && defectID == "" {
+	if status == model.CampaignResultStatusFailed && len(defectIDs) == 0 {
 		return nil, errors.New("failing a test case requires a linked defect")
+	}
+	return s.changeResult(ctx, user, productID, campaignID, resultID, defectIDs, func(_ context.Context, result *model.CampaignResult, now string) ([]string, error) {
+		setVerdict(result, status, user.ID, now)
+		// A passing or skipped result carries no defects; any other verdict
+		// keeps the ones it was given, or those already on record.
+		switch {
+		case status == model.CampaignResultStatusPassed || status == model.CampaignResultStatusSkipped:
+			result.DefectIDs = nil
+			return nil, nil
+		case len(defectIDs) > 0:
+			result.DefectIDs = defectIDs
+		}
+		return defectIDs, nil
+	})
+}
+
+// FailResult records that a result failed because of a defect. A result that
+// has already failed gets it in addition to those on record (FR-173); any other
+// result starts over with this one, since earlier defects need not explain the
+// new failure. Requires tester role.
+func (s *TestingService) FailResult(ctx context.Context, user *model.User, productID, campaignID, resultID, defectID string) (*model.CampaignResult, error) {
+	if defectID == "" {
+		return nil, errors.New("failing a test case requires a linked defect")
+	}
+	defectIDs := []string{defectID}
+	return s.changeResult(ctx, user, productID, campaignID, resultID, defectIDs, func(_ context.Context, result *model.CampaignResult, now string) ([]string, error) {
+		if result.Status != model.CampaignResultStatusFailed {
+			setVerdict(result, model.CampaignResultStatusFailed, user.ID, now)
+			result.DefectIDs = defectIDs
+		} else if !slices.Contains(result.DefectIDs, defectID) {
+			result.DefectIDs = append(slices.Clone(result.DefectIDs), defectID)
+		}
+		return defectIDs, nil
+	})
+}
+
+// RemoveResultDefect takes a defect off a failed result, which must keep at
+// least one (FR-173). If the remaining ones are all closed, nothing would send
+// the result to re-test any more, so it moves there now (FR-123). The defect
+// stays linked to the test case. Requires tester role.
+func (s *TestingService) RemoveResultDefect(ctx context.Context, user *model.User, productID, campaignID, resultID, defectID string) (*model.CampaignResult, error) {
+	return s.changeResult(ctx, user, productID, campaignID, resultID, []string{defectID}, func(ctx context.Context, result *model.CampaignResult, _ string) ([]string, error) {
+		if result.Status != model.CampaignResultStatusFailed {
+			return nil, errors.New("defects can only be removed from a failed result")
+		}
+		if !slices.Contains(result.DefectIDs, defectID) {
+			return nil, errors.New("the defect is not on this result")
+		}
+		if len(result.DefectIDs) == 1 {
+			return nil, errors.New("a failed result needs at least one defect; add another one first")
+		}
+		result.DefectIDs = withoutID(result.DefectIDs, defectID)
+		open, err := s.anyDefectOpen(ctx, result.DefectIDs)
+		if err != nil {
+			return nil, err
+		}
+		if !open {
+			result.Status = model.CampaignResultStatusRetest
+		}
+		return nil, nil
+	})
+}
+
+// changeResult applies change to a result of an active campaign and records
+// what it did to the status and the defects. change returns the defects to link
+// to the test case. Nothing is written if the result stays the same. defectIDs
+// are the defects the caller named; they must belong to the product.
+func (s *TestingService) changeResult(ctx context.Context, user *model.User, productID, campaignID, resultID string, defectIDs []string,
+	change func(ctx context.Context, result *model.CampaignResult, now string) ([]string, error)) (*model.CampaignResult, error) {
+	if _, err := s.authz.RequireRole(ctx, user, productID, model.RoleTester); err != nil {
+		return nil, err
+	}
+	for _, id := range defectIDs {
+		if err := s.owns.require(ctx, productID, ref{kindDefect, id}); err != nil {
+			return nil, err
+		}
 	}
 
 	// Under the campaign's lock the campaign cannot close between the check
-	// below and the write.
+	// below and the write, and no other change to the result gets lost.
 	var result *model.CampaignResult
 	err := inTx(ctx, s.tx, func(ctx context.Context) error {
 		if err := lock(ctx, s.tx, lockCampaign(campaignID)); err != nil {
@@ -1025,36 +1098,63 @@ func (s *TestingService) SetResultStatus(ctx context.Context, user *model.User, 
 		}
 
 		now := time.Now().UTC().Format(time.RFC3339)
-		from := result.Status
-		result.Status = status
-		// A passing or skipped result carries no defect; any other verdict
-		// keeps the defect it was given, or the one already on record.
-		switch status {
-		case model.CampaignResultStatusPassed, model.CampaignResultStatusSkipped:
-			result.DefectID = ""
-		default:
-			if defectID != "" {
-				result.DefectID = defectID
-			}
+		before := *result
+		link, err := change(ctx, result, now)
+		if err != nil {
+			return err
 		}
-		result.ExecutedBy = user.ID
-		result.ExecutedAt = now
-		result.UpdatedAt = now
-
-		if err := s.campaignResults.Update(ctx, result); err != nil {
-			return fmt.Errorf("update campaign result: %w", err)
-		}
-		if defectID != "" && result.DefectID == defectID {
-			if err := s.linkDefectToTestCase(ctx, defectID, result.TestCaseID, now); err != nil {
+		for _, id := range link {
+			if err := s.linkDefectToTestCase(ctx, id, result.TestCaseID, now); err != nil {
 				return err
 			}
 		}
-		return s.recordResultEvent(ctx, result, user.ID, from, now)
+		if result.Status == before.Status && result.ExecutedAt == before.ExecutedAt && slices.Equal(result.DefectIDs, before.DefectIDs) {
+			return nil
+		}
+		result.UpdatedAt = now
+		if err := s.campaignResults.Update(ctx, result); err != nil {
+			return fmt.Errorf("update campaign result: %w", err)
+		}
+		return s.campaignEvents.Create(ctx, resultEvent(&before, result, user.ID, now))
 	})
 	if err != nil {
 		return nil, err
 	}
 	return result, nil
+}
+
+func setVerdict(result *model.CampaignResult, status, userID, now string) {
+	result.Status = status
+	result.ExecutedBy = userID
+	result.ExecutedAt = now
+}
+
+// anyDefectOpen reports whether at least one of the defects exists and is not
+// closed.
+func (s *TestingService) anyDefectOpen(ctx context.Context, ids []string) (bool, error) {
+	for _, id := range ids {
+		open, err := defectOpen(ctx, s.defects, s.statuses, id)
+		if err != nil || open {
+			return open, err
+		}
+	}
+	return false, nil
+}
+
+// distinctIDs drops empty and repeated IDs, keeping the order.
+func distinctIDs(ids []string) []string {
+	var out []string
+	for _, id := range ids {
+		if id != "" && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// withoutID returns ids without id, leaving the original slice alone.
+func withoutID(ids []string, id string) []string {
+	return slices.DeleteFunc(slices.Clone(ids), func(v string) bool { return v == id })
 }
 
 // linkDefectToTestCase records that the defect explaining a result affects its
@@ -1081,10 +1181,12 @@ func (s *TestingService) linkDefectToTestCase(ctx context.Context, defectID, tes
 	return nil
 }
 
-// MarkResultsForRetest moves every failed result blamed on the given defect to
-// re-test. Called by the backlog service once a defect is closed, which has
-// already authorized the caller, so this performs no role check of its own.
-// A closed defect never marks a result as passed — only a tester can (FR-123).
+// MarkResultsForRetest moves the failed results blamed on the given defect to
+// re-test, except those that still have another open defect (FR-173): they wait
+// until the last one is closed. Called by the backlog service once a defect is
+// closed, which has already authorized the caller, so this performs no role
+// check of its own. A closed defect never marks a result as passed — only a
+// tester can (FR-123).
 //
 // Results in a campaign that is no longer active are left alone: a closed
 // campaign records what was true when it was closed, and fixing a defect
@@ -1095,36 +1197,56 @@ func (s *TestingService) MarkResultsForRetest(ctx context.Context, defectID, use
 		if err != nil {
 			return fmt.Errorf("list results for defect: %w", err)
 		}
+		var campaignIDs []string
+		for _, result := range results {
+			campaignIDs = append(campaignIDs, result.CampaignID)
+		}
+		campaignIDs = distinctIDs(campaignIDs)
+		if len(campaignIDs) == 0 {
+			return nil
+		}
+		// Sorted, so that defects closed at the same time take the locks in one
+		// order.
+		slices.Sort(campaignIDs)
 
 		active := make(map[string]bool)
+		for _, id := range campaignIDs {
+			// Hold the campaign open while its results change.
+			if err := lock(ctx, s.tx, lockCampaign(id)); err != nil {
+				return err
+			}
+			campaign, err := s.campaigns.GetByID(ctx, id)
+			if err != nil {
+				return fmt.Errorf("look up campaign for result: %w", err)
+			}
+			active[id] = campaign.Status == model.CampaignStatusActive
+		}
+
+		// Read again under the locks: the results and their defects may have
+		// changed while waiting. The locks also make two defects of one result
+		// that are closed at the same time see each other.
+		if results, err = s.campaignResults.ListByDefectID(ctx, defectID); err != nil {
+			return fmt.Errorf("list results for defect: %w", err)
+		}
 		now := time.Now().UTC().Format(time.RFC3339)
 		for _, result := range results {
-			if result.Status != model.CampaignResultStatusFailed {
+			if result.Status != model.CampaignResultStatusFailed || !active[result.CampaignID] {
 				continue
 			}
-			ok, cached := active[result.CampaignID]
-			if !cached {
-				// Hold the campaign open while its results change.
-				if err := lock(ctx, s.tx, lockCampaign(result.CampaignID)); err != nil {
-					return err
-				}
-				campaign, err := s.campaigns.GetByID(ctx, result.CampaignID)
-				if err != nil {
-					return fmt.Errorf("look up campaign for result: %w", err)
-				}
-				ok = campaign.Status == model.CampaignStatusActive
-				active[result.CampaignID] = ok
+			open, err := s.anyDefectOpen(ctx, withoutID(result.DefectIDs, defectID))
+			if err != nil {
+				return fmt.Errorf("check the result's other defects: %w", err)
 			}
-			if !ok {
+			if open {
 				continue
 			}
-			from := result.Status
+			before := *result
 			result.Status = model.CampaignResultStatusRetest
 			result.UpdatedAt = now
 			if err := s.campaignResults.Update(ctx, result); err != nil {
 				return fmt.Errorf("mark result for retest: %w", err)
 			}
-			if err := s.recordResultEvent(ctx, result, userID, from, now); err != nil {
+			if err := s.campaignEvents.Create(ctx, resultEvent(&before, result, userID, now)); err != nil {
 				return err
 			}
 		}
@@ -1132,17 +1254,28 @@ func (s *TestingService) MarkResultsForRetest(ctx context.Context, defectID, use
 	})
 }
 
-// recordResultEvent appends to the immutable result change log (FR-48). Like
-// audit entries, a failure here must not undo the change it describes.
-func (s *TestingService) recordResultEvent(ctx context.Context, result *model.CampaignResult, userID, from, now string) error {
-	return s.campaignEvents.Create(ctx, &model.CampaignResultEvent{
+// resultEvent describes a change to a result for the immutable result change
+// log (FR-48).
+func resultEvent(before, after *model.CampaignResult, userID, now string) *model.CampaignResultEvent {
+	ev := &model.CampaignResultEvent{
 		ID:         uuid.New().String(),
-		ResultID:   result.ID,
-		CampaignID: result.CampaignID,
+		ResultID:   after.ID,
+		CampaignID: after.CampaignID,
 		UserID:     userID,
-		FromStatus: from,
-		ToStatus:   result.Status,
-		DefectID:   result.DefectID,
+		FromStatus: before.Status,
+		ToStatus:   after.Status,
+		DefectIDs:  after.DefectIDs,
 		CreatedAt:  now,
-	})
+	}
+	for _, id := range after.DefectIDs {
+		if !slices.Contains(before.DefectIDs, id) {
+			ev.AddedDefectIDs = append(ev.AddedDefectIDs, id)
+		}
+	}
+	for _, id := range before.DefectIDs {
+		if !slices.Contains(after.DefectIDs, id) {
+			ev.RemovedDefectIDs = append(ev.RemovedDefectIDs, id)
+		}
+	}
+	return ev
 }

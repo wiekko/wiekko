@@ -80,6 +80,7 @@ func NewWithMail(st *store.Store, provider auth.Provider, cfg *config.Config, bl
 		campaignResults: st.CampaignResult,
 		campaignEvents:  st.CampaignEvent,
 		defects:         st.Defect,
+		statuses:        st.Status,
 		comments:        discussionSvc,
 		audit:           st.Audit,
 		authz:           authz,

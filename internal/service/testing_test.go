@@ -6,6 +6,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"wiekko.net/internal/model"
@@ -912,8 +913,8 @@ func TestSetResultStatus(t *testing.T) {
 		if err != nil {
 			t.Fatalf("SetResultStatus: %v", err)
 		}
-		if result.DefectID != "defect-001" {
-			t.Fatalf("DefectID = %q, want defect-001", result.DefectID)
+		if !slices.Equal(result.DefectIDs, []string{"defect-001"}) {
+			t.Fatalf("DefectIDs = %q, want defect-001", result.DefectIDs)
 		}
 		if len(links) != 1 || links[0].DefectID != "defect-001" ||
 			links[0].TargetType != model.DefectLinkTargetTestCase || links[0].TargetID != result.TestCaseID {
@@ -928,7 +929,7 @@ func TestSetResultStatus(t *testing.T) {
 					return testutil.MakeCampaignResult(func(cr *model.CampaignResult) {
 						cr.ID = id
 						cr.Status = model.CampaignResultStatusRetest
-						cr.DefectID = "defect-001"
+						cr.DefectIDs = []string{"defect-001"}
 					}), nil
 				},
 				UpdateFunc: func(_ context.Context, _ *model.CampaignResult) error { return nil },
@@ -941,8 +942,8 @@ func TestSetResultStatus(t *testing.T) {
 		if err != nil {
 			t.Fatalf("SetResultStatus: %v", err)
 		}
-		if result.DefectID != "" {
-			t.Fatalf("DefectID = %q, want empty", result.DefectID)
+		if len(result.DefectIDs) != 0 {
+			t.Fatalf("DefectIDs = %q, want none", result.DefectIDs)
 		}
 	})
 
@@ -997,12 +998,12 @@ func TestMarkResultsForRetest(t *testing.T) {
 					return []*model.CampaignResult{
 						testutil.MakeCampaignResult(func(cr *model.CampaignResult) {
 							cr.Status = model.CampaignResultStatusFailed
-							cr.DefectID = "defect-001"
+							cr.DefectIDs = []string{"defect-001"}
 						}),
 						testutil.MakeCampaignResult(func(cr *model.CampaignResult) {
 							cr.ID = "cr-002"
 							cr.Status = model.CampaignResultStatusSkipped
-							cr.DefectID = "defect-001"
+							cr.DefectIDs = []string{"defect-001"}
 						}),
 					}, nil
 				},
@@ -1045,7 +1046,7 @@ func TestMarkResultsForRetest(t *testing.T) {
 					return []*model.CampaignResult{
 						testutil.MakeCampaignResult(func(cr *model.CampaignResult) {
 							cr.Status = model.CampaignResultStatusFailed
-							cr.DefectID = "defect-001"
+							cr.DefectIDs = []string{"defect-001"}
 						}),
 					}, nil
 				},
@@ -1084,12 +1085,12 @@ func TestMarkResultsForRetest(t *testing.T) {
 					return []*model.CampaignResult{
 						testutil.MakeCampaignResult(func(cr *model.CampaignResult) {
 							cr.Status = model.CampaignResultStatusFailed
-							cr.DefectID = "defect-001"
+							cr.DefectIDs = []string{"defect-001"}
 						}),
 						testutil.MakeCampaignResult(func(cr *model.CampaignResult) {
 							cr.ID = "cr-002"
 							cr.Status = model.CampaignResultStatusFailed
-							cr.DefectID = "defect-001"
+							cr.DefectIDs = []string{"defect-001"}
 						}),
 					}, nil
 				},
@@ -1219,11 +1220,11 @@ func TestListVerificationEvents(t *testing.T) {
 				return []*model.CampaignResultEvent{
 					testutil.MakeCampaignResultEvent(func(ev *model.CampaignResultEvent) {
 						ev.ToStatus = model.CampaignResultStatusFailed
-						ev.DefectID = "defect-001"
+						ev.DefectIDs = []string{"defect-001"}
 					}),
 					testutil.MakeCampaignResultEvent(func(ev *model.CampaignResultEvent) {
 						ev.ToStatus = model.CampaignResultStatusPassed
-						ev.DefectID = ""
+						ev.DefectIDs = nil
 					}),
 				}, nil
 			},
@@ -1237,7 +1238,7 @@ func TestListVerificationEvents(t *testing.T) {
 		if len(events) != 2 {
 			t.Fatalf("len(events) = %d, want 2", len(events))
 		}
-		if events[1].ToStatus != model.CampaignResultStatusPassed || events[1].DefectID != "" {
+		if events[1].ToStatus != model.CampaignResultStatusPassed || len(events[1].DefectIDs) != 0 {
 			t.Fatalf("closing event = %+v, want a pass carrying no defect", events[1])
 		}
 	})

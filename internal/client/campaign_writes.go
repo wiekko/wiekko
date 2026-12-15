@@ -84,11 +84,11 @@ func (c *Client) DeleteCampaign(ctx context.Context, productID, id string) error
 }
 
 // SetCampaignResult records a result's status (tester role); a failed
-// result needs a defect.
-func (c *Client) SetCampaignResult(ctx context.Context, productID, campaignID, resultID, status, defectID string) (*CampaignResult, error) {
-	body := map[string]string{"status": status}
-	if defectID != "" {
-		body["defect_id"] = defectID
+// result needs at least one defect. The defects replace those on the result.
+func (c *Client) SetCampaignResult(ctx context.Context, productID, campaignID, resultID, status string, defectIDs []string) (*CampaignResult, error) {
+	body := map[string]any{"status": status}
+	if len(defectIDs) > 0 {
+		body["defect_ids"] = defectIDs
 	}
 	return send[CampaignResult](ctx, c, http.MethodPatch, productPath(productID, "campaigns", campaignID, "results", resultID), body)
 }

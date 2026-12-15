@@ -319,15 +319,36 @@ templ campaignMatrixLegend() {
 
 // ResultEventView is one recorded change to a campaign result, ready to render.
 type ResultEventView struct {
-	UserName    string
-	FromStatus  string // empty for the first recorded change
-	ToStatus    string
-	DefectID    string
-	DefectTitle string
-	At          string // pre-formatted
+	UserName   string
+	FromStatus string // empty for the first recorded change
+	ToStatus   string
+	Defects    []EventDefect
+	// DefectsChanged marks a change to a failed result's defects only.
+	DefectsChanged bool
+	At             string // pre-formatted
 	// IsOverride marks a change that revised another person's verdict. It is
 	// context, not a complaint: a re-test by a second tester is normal.
 	IsOverride bool
+}
+
+// What an event did to a defect (EventDefect.Change).
+const (
+	EventDefectAdded   = "Added"
+	EventDefectRemoved = "Removed"
+)
+
+// EventDefect is a defect named by a recorded change (FR-173).
+type EventDefect struct {
+	ID     string
+	Title  string
+	Change string // EventDefectAdded, EventDefectRemoved or empty: it stayed
+}
+
+// ResultDefect is a defect on a campaign result.
+type ResultDefect struct {
+	ID     string
+	Title  string
+	Closed bool
 }
 
 // CampaignResultMenuProps holds one matrix cell's detail panel: the status
@@ -346,6 +367,7 @@ type CampaignResultMenuProps struct {
 	CSRFToken string
 	// CanExecute gates the status picker. False leaves a read-only panel.
 	CanExecute bool
+	Defects    []ResultDefect
 	Events     []ResultEventView
 }
 
@@ -368,11 +390,98 @@ templ CampaignResultStatusMenu(props CampaignResultMenuProps) {
 					@campaignResultStatusOption(props, status)
 				}
 			</div>
-			<p class="mt-4 text-xs text-gray-500 dark:text-gray-400">
-				Failing a test case requires a defect. You can link an existing one or create it in the next step.
-			</p>
+			if props.Result.Status != model.CampaignResultStatusFailed {
+				<p class="mt-4 text-xs text-gray-500 dark:text-gray-400">
+					Failing a test case requires a defect. You can link an existing one or create it in the next step.
+				</p>
+			}
+		}
+		if len(props.Defects) > 0 || props.Result.Status == model.CampaignResultStatusFailed {
+			@campaignResultDefects(props)
 		}
 		@campaignResultHistory(props)
+	}
+}
+
+// campaignResultDefects lists the defects on a result. On a failed one, testers
+// can add more and remove all but the last (FR-173).
+templ campaignResultDefects(props CampaignResultMenuProps) {
+	<div class="mt-6 border-t border-gray-200 pt-4 dark:border-gray-700">
+		<div class="flex items-center justify-between gap-3">
+			<h4 class="text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">
+				Defects
+			</h4>
+			if canChangeResultDefects(props) {
+				<button
+					type="button"
+					class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-indigo-600 hover:bg-gray-100 focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:text-indigo-400 dark:hover:bg-gray-700"
+					hx-get={ fmt.Sprintf("/products/%s/campaigns/%s/results/%s/fail-modal?group=%s", props.ProductID, props.CampaignID, props.Result.ID, props.GroupBy) }
+					hx-target="#modal"
+					hx-swap="innerHTML"
+				>
+					@ui.Icon("plus", "sm")
+					Add defect
+				</button>
+			}
+		</div>
+		<ul class="mt-2 space-y-1">
+			for _, d := range props.Defects {
+				<li class="flex items-center justify-between gap-3 text-sm">
+					<span class="flex min-w-0 flex-wrap items-center gap-2">
+						<a
+							href={ templ.SafeURL(fmt.Sprintf("/products/%s/defects/%s", props.ProductID, d.ID)) }
+							class="min-w-0 break-words text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
+						>
+							{ d.Title }
+						</a>
+						if d.Closed {
+							@ui.Badge("Closed", "gray")
+						}
+					</span>
+					if canChangeResultDefects(props) && len(props.Result.DefectIDs) > 1 {
+						<button
+							type="button"
+							class="shrink-0 rounded-md p-1 text-gray-400 hover:text-red-500 focus:ring-2 focus:ring-indigo-500 focus:outline-none dark:hover:text-red-400"
+							aria-label={ "Remove " + d.Title + " from this result" }
+							title="Remove from this result"
+							hx-delete={ fmt.Sprintf("/products/%s/campaigns/%s/results/%s/defects/%s?group=%s", props.ProductID, props.CampaignID, props.Result.ID, d.ID, props.GroupBy) }
+							hx-headers={ `{"X-CSRF-Token":"` + props.CSRFToken + `"}` }
+							hx-target="#modal"
+							hx-swap="innerHTML"
+						>
+							@ui.Icon("x", "sm")
+						</button>
+					}
+				</li>
+			}
+		</ul>
+		if props.Result.Status == model.CampaignResultStatusFailed && len(props.Defects) > 1 {
+			<p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
+				The result moves to re-test once all of these defects are closed.
+			</p>
+		}
+	</div>
+}
+
+func canChangeResultDefects(props CampaignResultMenuProps) bool {
+	return props.CanExecute && props.Result.Status == model.CampaignResultStatusFailed
+}
+
+// eventDefectLinks lists the defects of a recorded change and what it did to
+// them.
+templ eventDefectLinks(productID string, defects []EventDefect) {
+	for _, d := range defects {
+		<span class="block">
+			if d.Change != "" {
+				{ d.Change }&nbsp;
+			}
+			<a
+				href={ templ.SafeURL(fmt.Sprintf("/products/%s/defects/%s", productID, d.ID)) }
+				class="text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
+			>
+				{ d.Title }
+			</a>
+		</span>
 	}
 }
 
@@ -396,7 +505,7 @@ templ campaignResultHistory(props CampaignResultMenuProps) {
 						</span>
 						<span class="min-w-0 flex-1">
 							<span class="flex flex-wrap items-center gap-1.5">
-								if ev.FromStatus != "" {
+								if ev.FromStatus != "" && !ev.DefectsChanged {
 									@campaignResultIcon(ev.FromStatus)
 									<span class="text-gray-500 dark:text-gray-400">{ campaignResultLabel(ev.FromStatus) }</span>
 									@ui.Icon("arrow-right", "sm")
@@ -406,15 +515,7 @@ templ campaignResultHistory(props CampaignResultMenuProps) {
 							</span>
 							<span class="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">
 								{ campaignEventActor(ev) }
-								if ev.DefectTitle != "" {
-									&nbsp;·&nbsp;
-									<a
-										href={ templ.SafeURL(fmt.Sprintf("/products/%s/defects/%s", props.ProductID, ev.DefectID)) }
-										class="text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
-									>
-										{ ev.DefectTitle }
-									</a>
-								}
+								@eventDefectLinks(props.ProductID, ev.Defects)
 							</span>
 						</span>
 					</li>
@@ -428,6 +529,9 @@ templ campaignResultHistory(props CampaignResultMenuProps) {
 // change to a previous verdict, never as a conflict: the log exists for
 // traceability, and blame-shaped wording would just discourage corrections.
 func campaignEventActor(ev ResultEventView) string {
+	if ev.DefectsChanged {
+		return "Defects changed by " + ev.UserName
+	}
 	if ev.IsOverride {
 		return "Changed by " + ev.UserName
 	}
@@ -471,6 +575,16 @@ type CampaignResultFailProps struct {
 	TestCase   *model.TestCase
 	GroupBy    string
 	CSRFToken  string
+	// AlreadyFailed is true when the defect is added to a failed result
+	// (FR-173) rather than failing it.
+	AlreadyFailed bool
+}
+
+func failModalTitle(props CampaignResultFailProps) string {
+	if props.AlreadyFailed {
+		return "Add a defect to " + props.TestCase.Title
+	}
+	return props.TestCase.Title + " failed"
 }
 
 // FailDefectCandidate is an open defect a failure can be blamed on.
@@ -483,10 +597,14 @@ type FailDefectCandidate struct {
 }
 
 templ CampaignResultFailModal(props CampaignResultFailProps) {
-	@ui.Modal("result-fail-modal", props.TestCase.Title+" failed", "md") {
+	@ui.Modal("result-fail-modal", failModalTitle(props), "md") {
 		<div class="space-y-4">
 			<p class="text-sm text-gray-600 dark:text-gray-300">
-				A failed result needs a defect that explains it. Link an open defect, or create a new one.
+				if props.AlreadyFailed {
+					Link another open defect that explains this failure, or create a new one.
+				} else {
+					A failed result needs a defect that explains it. Link an open defect, or create a new one. You can add more defects afterwards.
+				}
 			</p>
 			<div class="relative">
 				<div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400 dark:text-gray-500">
@@ -542,17 +660,19 @@ templ CampaignResultFailResults(props CampaignResultFailProps, candidates []Fail
 							}
 						</p>
 					</div>
-					<button
-						type="button"
-						class="inline-flex items-center justify-center gap-2 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 dark:focus:ring-offset-gray-900"
-						hx-post={ fmt.Sprintf("/products/%s/campaigns/%s/results/%s/status", props.ProductID, props.CampaignID, props.ResultID) }
-						hx-vals={ fmt.Sprintf(`{"status": %q, "defect_id": %q, "group": %q}`, model.CampaignResultStatusFailed, c.Defect.ID, props.GroupBy) }
-						hx-headers={ `{"X-CSRF-Token":"` + props.CSRFToken + `"}` }
-						hx-target="#modal"
-						hx-swap="innerHTML"
-					>
-						Link
-					</button>
+					if !c.Current || !props.AlreadyFailed {
+						<button
+							type="button"
+							class="inline-flex items-center justify-center gap-2 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 dark:focus:ring-offset-gray-900"
+							hx-post={ fmt.Sprintf("/products/%s/campaigns/%s/results/%s/status", props.ProductID, props.CampaignID, props.ResultID) }
+							hx-vals={ fmt.Sprintf(`{"status": %q, "defect_id": %q, "group": %q}`, model.CampaignResultStatusFailed, c.Defect.ID, props.GroupBy) }
+							hx-headers={ `{"X-CSRF-Token":"` + props.CSRFToken + `"}` }
+							hx-target="#modal"
+							hx-swap="innerHTML"
+						>
+							Link
+						</button>
+					}
 				</li>
 			}
 		</ul>
@@ -653,10 +773,11 @@ type CampaignHistoryEntry struct {
 	Environment string
 	FromStatus  string
 	ToStatus    string
-	DefectID    string
-	DefectTitle string
-	IsOverride  bool
-	IsRetest    bool
+	Defects     []EventDefect
+	// DefectsChanged marks a change to a failed result's defects only.
+	DefectsChanged bool
+	IsOverride     bool
+	IsRetest       bool
 }
 
 // CampaignHistoryProps holds the merged campaign history feed (FR-48, UC-85).
@@ -719,8 +840,10 @@ templ campaignHistoryTimeline(props CampaignHistoryProps) {
 							<span class="absolute top-4 left-4 -ml-px h-full w-0.5 bg-gray-200 dark:bg-gray-700"></span>
 						}
 						<div class="relative flex items-start space-x-3">
-							<div class={ "flex h-8 w-8 items-center justify-center rounded-full ring-8 ring-white dark:ring-gray-950",
-								campaignHistoryIconBg(entry) }>
+							<div
+								class={ "flex h-8 w-8 items-center justify-center rounded-full ring-8 ring-white dark:ring-gray-950",
+								campaignHistoryIconBg(entry) }
+							>
 								@ui.Icon(campaignHistoryIcon(entry), "sm")
 							</div>
 							<div class="min-w-0 flex-1">
@@ -753,27 +876,25 @@ templ campaignHistoryResultBody(props CampaignHistoryProps, entry CampaignHistor
 		}
 	</p>
 	<span class="mt-1 flex flex-wrap items-center gap-1.5 text-sm">
-		if entry.FromStatus != "" {
+		if entry.FromStatus != "" && !entry.DefectsChanged {
 			@campaignResultIcon(entry.FromStatus)
 			<span class="text-gray-500 dark:text-gray-400">{ campaignResultLabel(entry.FromStatus) }</span>
 			@ui.Icon("arrow-right", "sm")
 		}
 		@campaignResultIcon(entry.ToStatus)
 		<span class="font-medium text-gray-900 dark:text-gray-100">{ campaignResultLabel(entry.ToStatus) }</span>
-		if entry.DefectTitle != "" {
-			<a
-				href={ templ.SafeURL(fmt.Sprintf("/products/%s/defects/%s", props.ProductID, entry.DefectID)) }
-				class="text-sm text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
-			>
-				{ entry.DefectTitle }
-			</a>
-		}
+	</span>
+	<span class="mt-1 block text-sm text-gray-500 dark:text-gray-400">
+		@eventDefectLinks(props.ProductID, entry.Defects)
 	</span>
 }
 
 // campaignHistoryVerb keeps the wording neutral. A changed verdict is reported
 // as a change, not as a conflict.
 func campaignHistoryVerb(entry CampaignHistoryEntry) string {
+	if entry.DefectsChanged {
+		return "Changed the defects of "
+	}
 	if entry.IsOverride {
 		return "Changed the result of "
 	}

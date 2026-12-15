@@ -117,16 +117,23 @@ func TestE2EManualTestCasesAndCampaigns(t *testing.T) {
 		t.Errorf("unknown status: exit %d, want %d", r.code, cli.ExitUsage)
 	}
 	df := decode[ops.DefectDetail](t, e.mustAs("bo", "", "defect", "create", "--title", "Sighting lost offline", "-o", "json").stdout)
-	d = campaign("bo", "campaign", "result", tc1.ShortID, "failed", "--env", "Android 14", "--defect", df.Identifier, "--campaign", name)
+	df2 := decode[ops.DefectDetail](t, e.mustAs("bo", "", "defect", "create", "--title", "Upload never retried", "-o", "json").stdout)
+	d = campaign("bo", "campaign", "result", tc1.ShortID, "failed", "--env", "Android 14", "--defect", df.Identifier+","+df2.Identifier, "--campaign", name)
+	if r := e.mustRun("", "campaign", "show", name); !strings.Contains(r.stdout, df.Identifier+", "+df2.Identifier) {
+		t.Errorf("campaign show lists not both defects: %s", r.stdout)
+	}
 	d = campaign("bo", "campaign", "result", tc2.ShortID, "blocked")
 	got := map[string]string{}
 	for _, r := range d.Results {
-		got[r.TestCase.Identifier+" "+r.Environment] = r.Status + " " + r.Defect
+		got[r.TestCase.Identifier+" "+r.Environment] = r.Status
+		for _, d := range r.Defects {
+			got[r.TestCase.Identifier+" "+r.Environment] += " " + d.Identifier
+		}
 	}
 	want := map[string]string{
-		tc1.ShortID + " iOS 17":     "passed ",
-		tc1.ShortID + " Android 14": "failed " + df.Identifier,
-		tc2.ShortID + " ":           "blocked ",
+		tc1.ShortID + " iOS 17":     "passed",
+		tc1.ShortID + " Android 14": "failed " + df.Identifier + " " + df2.Identifier,
+		tc2.ShortID + " ":           "blocked",
 	}
 	for k, v := range want {
 		if got[k] != v {

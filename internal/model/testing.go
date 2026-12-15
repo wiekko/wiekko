@@ -95,10 +95,13 @@ type CampaignResult struct {
 	EnvironmentID   string
 	EnvironmentName string
 	Status          string // one of the CampaignResultStatus* constants
-	DefectID        string // defect explaining a failure (FR-121); empty otherwise
-	ExecutedBy      string // user who last set the status; empty while pending
-	ExecutedAt      string // empty while pending; RFC 3339
-	UpdatedAt       string // RFC 3339
+	// DefectIDs are the defects explaining a failure, in the order they were
+	// recorded (FR-121, FR-173); a failed result has at least one, unless it
+	// has been deleted since.
+	DefectIDs  []string
+	ExecutedBy string // user who last set the status; empty while pending
+	ExecutedAt string // empty while pending; RFC 3339
+	UpdatedAt  string // RFC 3339
 }
 
 // Campaign result status constants (FR-27).
@@ -155,8 +158,9 @@ func CampaignVerdict(counts map[string]int) string {
 	return CampaignVerdictPassed
 }
 
-// CampaignResultEvent records one status change of a campaign result. Events are
-// immutable and drive campaign progress over time (FR-48, UC-85).
+// CampaignResultEvent records one change of a campaign result: of its status, of
+// its defects, or both. Events are immutable and drive campaign progress over
+// time (FR-48, UC-85).
 type CampaignResultEvent struct {
 	ID         string
 	ResultID   string
@@ -164,13 +168,24 @@ type CampaignResultEvent struct {
 	UserID     string // empty if the acting user was deleted
 	FromStatus string // empty for the seeding event
 	ToStatus   string
-	DefectID   string // defect linked at the time of the change; empty otherwise
+	// DefectIDs are the defects on the result after the change. Those it added
+	// are in AddedDefectIDs as well; RemovedDefectIDs are no longer on the
+	// result (FR-173). Events from before v1.2 only have DefectIDs.
+	DefectIDs        []string
+	AddedDefectIDs   []string
+	RemovedDefectIDs []string
 	// Source, Revision and Branch describe the automated run that made the
 	// change (FR-118); all empty for changes made by a person.
 	Source    string // e.g. "go-test", "junit"
 	Revision  string // VCS revision the run tested
 	Branch    string // VCS branch the run tested
 	CreatedAt string // RFC 3339
+}
+
+// DefectsChanged reports whether the event changed the defects of a result that
+// stayed failed, rather than its verdict.
+func (ev *CampaignResultEvent) DefectsChanged() bool {
+	return ev.FromStatus == ev.ToStatus && len(ev.AddedDefectIDs)+len(ev.RemovedDefectIDs) > 0
 }
 
 // PyramidLevel represents a test pyramid categorization level.
