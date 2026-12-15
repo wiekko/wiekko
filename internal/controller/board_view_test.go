@@ -4,6 +4,7 @@
 package controller
 
 import (
+	"slices"
 	"testing"
 
 	"wiekko.net/internal/model"
@@ -148,6 +149,32 @@ func TestMergedBoardColumns_PairsByPosition(t *testing.T) {
 	}
 	if len(done.Cards) != 1 || done.Cards[0].ID != "d1" {
 		t.Errorf("Done column should contain d1, got %+v", done.Cards)
+	}
+}
+
+// DF-13: one order for all entity types, whatever order they arrive in.
+func TestSortCards(t *testing.T) {
+	card := func(id string, priority int, created string, number int) templates.BoardCard {
+		return templates.BoardCard{ID: id, Priority: priority, CreatedAt: cardCreatedAt(created), SequenceNumber: number}
+	}
+	want := []templates.BoardCard{
+		card("p1", 1, "2026-03-01T00:00:00Z", 9),
+		card("p2", 2, "2026-01-01T00:00:00Z", 1),
+		// 00:30 UTC, then 01:00 UTC: the offsets differ, as around a change
+		// to daylight saving time, and the strings would sort the other way.
+		card("summer", 0, "2026-03-29T02:30:00+02:00", 8),
+		card("winter", 0, "2026-03-29T02:00:00+01:00", 7),
+		card("number-2", 0, "2026-04-01T00:00:00Z", 2),
+		// No priority and an invalid one are the same thing; equal numbers
+		// exist from before FR-176, so the ID decides last.
+		card("number-3a", -1, "2026-04-01T00:00:00Z", 3),
+		card("number-3b", 0, "2026-04-01T00:00:00Z", 3),
+	}
+	got := slices.Clone(want)
+	slices.Reverse(got)
+	sortCards(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
 

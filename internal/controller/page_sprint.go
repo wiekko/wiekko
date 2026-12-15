@@ -505,6 +505,8 @@ func (c *PageProductController) buildSprintPlanning(r *http.Request, user *model
 		}
 	}
 
+	sortCards(props.InSprint)
+	sortCards(props.Backlog)
 	return props
 }
 

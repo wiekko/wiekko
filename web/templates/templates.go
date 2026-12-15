@@ -4,7 +4,10 @@
 // Package templates provides templ UI components for the Wiekko frontend.
 package templates
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
 
 // SelectOption represents a <select> option.
 type SelectOption struct {
@@ -167,7 +170,11 @@ type BoardCard struct {
 	Identifier string // e.g. "FR-12" for requirements; "" for defects (no prefixed ID)
 	Title      string
 	Priority   int
-	MoveURL    string
+	// CreatedAt and SequenceNumber are not shown. With Priority they order
+	// cards of different entity types in one list (DF-13).
+	CreatedAt      time.Time
+	SequenceNumber int
+	MoveURL        string
 	// Locked is set when the viewer may move cards in general but not this
 	// one: it has not been activated, and only owners move those (FR-116).
 	Locked bool

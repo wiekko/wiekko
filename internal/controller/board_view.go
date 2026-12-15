@@ -4,6 +4,10 @@
 package controller
 
 import (
+	"cmp"
+	"slices"
+	"time"
+
 	"wiekko.net/internal/model"
 	"wiekko.net/web/templates"
 )
@@ -106,12 +110,14 @@ func backlogCard(productID string, item *model.Requirement, prefixes map[string]
 		segment = "tasks"
 	}
 	return templates.BoardCard{
-		EntityType: item.Kind,
-		ID:         item.ID,
-		Identifier: model.EntityIdentifier(categoryPrefix(prefixes, item.CategoryID), item.SequenceNumber),
-		Title:      item.Title,
-		Priority:   item.Priority,
-		MoveURL:    "/products/" + productID + "/board/" + segment + "/" + item.ID + "/status",
+		EntityType:     item.Kind,
+		ID:             item.ID,
+		Identifier:     model.EntityIdentifier(categoryPrefix(prefixes, item.CategoryID), item.SequenceNumber),
+		Title:          item.Title,
+		Priority:       item.Priority,
+		CreatedAt:      cardCreatedAt(item.CreatedAt),
+		SequenceNumber: item.SequenceNumber,
+		MoveURL:        "/products/" + productID + "/board/" + segment + "/" + item.ID + "/status",
 	}
 }
 
@@ -131,17 +137,57 @@ func buildDefectCards(productID string, defects []*model.Defect, moveInactive bo
 
 func defectCard(productID string, d *model.Defect) templates.BoardCard {
 	return templates.BoardCard{
-		EntityType: "defect",
-		ID:         d.ID,
-		Identifier: d.Identifier,
-		Title:      d.Title,
-		Priority:   d.Priority,
-		MoveURL:    "/products/" + productID + "/board/defects/" + d.ID + "/status",
+		EntityType:     "defect",
+		ID:             d.ID,
+		Identifier:     d.Identifier,
+		Title:          d.Title,
+		Priority:       d.Priority,
+		CreatedAt:      cardCreatedAt(d.CreatedAt),
+		SequenceNumber: d.SequenceNumber,
+		MoveURL:        "/products/" + productID + "/board/defects/" + d.ID + "/status",
 	}
 }
 
+// cardCreatedAt parses an entity's creation time. PostgreSQL returns it with
+// the local offset, which changes with daylight saving time, so the strings
+// themselves do not sort.
+func cardCreatedAt(s string) time.Time {
+	t, _ := time.Parse(time.RFC3339, s)
+	return t
+}
+
+// sortCards puts cards of different entity types in one common order, the one
+// the store lists each type in (store.itemOrder): priority with 1 first and
+// items without one last, then the oldest, then the number, then the ID
+// (DF-13).
+func sortCards(cards []templates.BoardCard) {
+	slices.SortFunc(cards, func(a, b templates.BoardCard) int {
+		return cmp.Or(
+			comparePriority(a.Priority, b.Priority),
+			a.CreatedAt.Compare(b.CreatedAt),
+			cmp.Compare(a.SequenceNumber, b.SequenceNumber),
+			cmp.Compare(a.ID, b.ID),
+		)
+	})
+}
+
+// comparePriority orders priorities with the lowest number first; 0 and below
+// mean no priority and come last, all equal (DF-2).
+func comparePriority(a, b int) int {
+	switch {
+	case a > 0 && b > 0:
+		return cmp.Compare(a, b)
+	case a > 0:
+		return -1
+	case b > 0:
+		return 1
+	}
+	return 0
+}
+
 // mergedBoardColumns pairs requirement and defect statuses by position and
-// returns a single column set covering both entity types. Used when
+// returns a single column set covering both entity types, the cards of each
+// column in one common order. Used when
 // Product.StatusSync is true (parallel sets guaranteed by the service layer).
 func mergedBoardColumns(reqStatuses, defStatuses []*model.Status, reqCards, defCards map[string][]templates.BoardCard) []templates.BoardColumn {
 	defByPosition := make(map[int]*model.Status, len(defStatuses))
@@ -155,12 +201,13 @@ func mergedBoardColumns(reqStatuses, defStatuses []*model.Status, reqCards, defC
 			ReqStatusID: rs.ID,
 			IsClosed:    rs.IsClosed,
 			IsActive:    rs.IsActive,
+			Cards:       slices.Clone(reqCards[rs.ID]),
 		}
 		if ds, ok := defByPosition[rs.Position]; ok {
 			col.DefectStatusID = ds.ID
 			col.Cards = append(col.Cards, defCards[ds.ID]...)
 		}
-		col.Cards = append(reqCards[rs.ID], col.Cards...)
+		sortCards(col.Cards)
 		cols = append(cols, col)
 	}
 	return cols
