@@ -64,7 +64,7 @@ func TestChangePassword(t *testing.T) {
 		env := newTestEnv(t)
 		user := testutil.MakeUser()
 		env.Users.GetByIDFunc = func(_ context.Context, _ string) (*model.User, error) { return user, nil }
-		env.Users.UpdatePasswordFunc = func(_ context.Context, _, _ string) error { return nil }
+		env.Users.UpdatePasswordFunc = func(_ context.Context, _, _ string, _ bool) error { return nil }
 		env.Sessions.DeleteByUserIDFunc = func(_ context.Context, _ string) error { return nil }
 
 		ctrl := controller.NewUser(env.Services.User)

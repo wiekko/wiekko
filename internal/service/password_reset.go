@@ -171,6 +171,9 @@ func (s *PasswordResetService) Reset(ctx context.Context, rawToken, newPassword 
 	if err != nil {
 		return err
 	}
+	if err := s.accounts.ensurePasswordReplaced(user, newPassword); err != nil {
+		return err
+	}
 	hash, err := s.accounts.validateAndHashPassword(ctx, newPassword)
 	if err != nil {
 		return err
@@ -187,7 +190,7 @@ func (s *PasswordResetService) Reset(ctx context.Context, rawToken, newPassword 
 			// Used or expired between the check above and now.
 			return ErrPasswordResetInvalid
 		}
-		if err := s.users.UpdatePassword(ctx, user.ID, hash); err != nil {
+		if err := s.users.UpdatePassword(ctx, user.ID, hash, false); err != nil {
 			return fmt.Errorf("set password: %w", err)
 		}
 		if err := s.resets.DeleteByUserID(ctx, user.ID); err != nil {

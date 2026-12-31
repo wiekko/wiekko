@@ -313,5 +313,7 @@ func userToJSON(u *model.User) map[string]any {
 		"display_name": u.DisplayName,
 		"is_admin":     u.IsAdmin,
 		"status":       u.Status,
+		// The user has to replace a password an administrator chose (FR-182).
+		"password_change_required": u.MustChangePassword,
 	}
 }

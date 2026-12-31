@@ -47,6 +47,8 @@ func mountPages(mux *http.ServeMux, svc *service.Services, cookieSecure bool, ma
 	mux.Handle("PATCH /user/profile/notifications", pageAuthed(http.HandlerFunc(userCtrl.UpdateNotifications)))
 	mux.Handle("POST /user/profile/password", pageAuthed(http.HandlerFunc(userCtrl.ChangePassword)))
 	mux.Handle("POST /user/profile/delete", pageAuthed(http.HandlerFunc(userCtrl.RequestDeletion)))
+	mux.Handle("GET "+middleware.PasswordChangePath, pageAuthed(http.HandlerFunc(userCtrl.ReplacePasswordPage)))
+	mux.Handle("POST "+middleware.PasswordChangePath, pageAuthed(http.HandlerFunc(userCtrl.ReplacePassword)))
 	mux.Handle("GET /user/2fa/setup", pageAuthed(http.HandlerFunc(userCtrl.TwoFactorSetupPage)))
 	mux.Handle("POST /user/2fa/setup", pageAuthed(http.HandlerFunc(userCtrl.TwoFactorBegin)))
 	mux.Handle("POST /user/2fa/confirm", pageAuthed(http.HandlerFunc(userCtrl.TwoFactorConfirm)))
@@ -517,6 +519,8 @@ func mountPages(mux *http.ServeMux, svc *service.Services, cookieSecure bool, ma
 
 	// Admin pages.
 	mux.Handle("GET /admin/users", pageAdmin(http.HandlerFunc(adminCtrl.ListUsers)))
+	mux.Handle("POST /admin/users", pageAdmin(http.HandlerFunc(adminCtrl.CreateUser)))
+	mux.Handle("GET /admin/users/new", pageAdmin(http.HandlerFunc(adminCtrl.NewUser)))
 	mux.Handle("GET /admin/users/{id}", pageAdmin(http.HandlerFunc(adminCtrl.GetUser)))
 	mux.Handle("POST /admin/users/{id}/approve", pageAdmin(http.HandlerFunc(adminCtrl.ApproveUser)))
 	mux.Handle("POST /admin/users/{id}/lock", pageAdmin(http.HandlerFunc(adminCtrl.LockUser)))

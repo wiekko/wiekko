@@ -4,11 +4,11 @@
 package admin
 
 import (
+	"wiekko.net/internal/model"
 	"wiekko.net/web/templates"
 	layout "wiekko.net/web/templates/layout"
 	"wiekko.net/web/templates/patterns"
 	"wiekko.net/web/templates/ui"
-	"wiekko.net/internal/model"
 )
 
 // UsersProps holds the data for the users list page.
@@ -31,7 +31,9 @@ templ UsersPage(props UsersProps) {
 		ActiveSection: "admin-users",
 	}) {
 		<div class={ patterns.TableViewPageClass }>
-			@patterns.TableHeader("Users", "users-count", props.CountLabel())
+			@patterns.TableHeader("Users", "users-count", props.CountLabel()) {
+				@ui.LinkButton("/admin/users/new", "Create User", "primary", "md")
+			}
 			<div id={ UsersTableID } class={ patterns.TableViewRegionClass }>
 				@UsersTableContent(props)
 			</div>

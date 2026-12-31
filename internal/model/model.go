@@ -14,8 +14,11 @@ type User struct {
 	Status       string // "pending_approval", "active", "locked", "deletion_requested"
 	TOTPSecret   string // plaintext base32; encrypted at rest by the store
 	TOTPEnabled  bool   // false while a secret is only pending confirmation
-	CreatedAt    string // RFC 3339
-	UpdatedAt    string // RFC 3339
+	// MustChangePassword: the password was chosen by an administrator, and the
+	// user has to replace it before a session gives access to anything (FR-182).
+	MustChangePassword bool
+	CreatedAt          string // RFC 3339
+	UpdatedAt          string // RFC 3339
 }
 
 // User status constants.

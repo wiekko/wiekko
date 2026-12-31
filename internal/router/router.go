@@ -58,6 +58,8 @@ func New(svc *service.Services, opts Options) (http.Handler, error) {
 		crossOrigin,
 		middleware.LimitBody(opts.MaxUploadBytes),
 		middleware.Authenticate(svc.Auth, svc.Auth),
+		// Before the 2FA rules: a password someone else knows is replaced first.
+		middleware.RequirePasswordChange,
 		middleware.RequireTwoFactorEnrollment(svc.TwoFactor),
 		withLegalLinks(opts.Legal),
 	)

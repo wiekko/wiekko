@@ -73,6 +73,9 @@ templ UserDetailPage(props UserDetailProps) {
 						@detailField("Email", props.Target.Email)
 						@detailField("Display Name", props.Target.DisplayName)
 						@detailField("Two-Factor Authentication", twoFactorLabel(props.Target.TOTPEnabled))
+						if props.Target.MustChangePassword {
+							@detailField("Password", "To be changed at next sign-in")
+						}
 						@detailField("Created", formatDate(props.Target.CreatedAt))
 						@detailField("Updated", formatDate(props.Target.UpdatedAt))
 					</dl>
@@ -87,7 +90,7 @@ templ UserDetailPage(props UserDetailProps) {
 			<div class="fixed inset-0 z-10 overflow-y-auto">
 				<div class="flex min-h-full items-center justify-center p-4">
 					<div id="password-modal-content" class="relative w-full max-w-md rounded-lg bg-white p-6 shadow-xl dark:bg-gray-900">
-						@PasswordResetForm(props.Target.ID, "")
+						@PasswordResetForm(props.Target.ID, props.Actions.IsSelf, "")
 					</div>
 				</div>
 			</div>
@@ -241,7 +244,7 @@ func orphanWarning(products []*model.Product) string {
 }
 
 // PasswordResetForm renders the password reset form inside the modal.
-templ PasswordResetForm(userID, feedback string) {
+templ PasswordResetForm(userID string, isSelf bool, feedback string) {
 	<h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100">Reset Password</h3>
 	<form class="mt-4" hx-post={ "/admin/users/" + userID + "/password" } hx-target="#password-modal-content" hx-swap="innerHTML">
 		@ui.TextInput(ui.InputProps{
@@ -251,6 +254,9 @@ templ PasswordResetForm(userID, feedback string) {
 			Type:     "password",
 			Required: true,
 		})
+		if !isSelf {
+			<p class="mt-2 text-sm text-gray-500 dark:text-gray-400">The user has to replace it with a password of their own at the next sign-in.</p>
+		}
 		if feedback != "" {
 			<p class="mt-2 text-sm text-red-600 dark:text-red-400">{ feedback }</p>
 		}
@@ -269,9 +275,15 @@ templ PasswordResetForm(userID, feedback string) {
 }
 
 // PasswordResetSuccess renders the success state in the password modal.
-templ PasswordResetSuccess() {
+templ PasswordResetSuccess(isSelf bool) {
 	<h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100">Reset Password</h3>
-	<p class="mt-2 text-sm text-emerald-700 dark:text-emerald-400">Password updated successfully. The user was signed out of all sessions.</p>
+	<p class="mt-2 text-sm text-emerald-700 dark:text-emerald-400">
+		if isSelf {
+			Password updated successfully. You were signed out on all other devices.
+		} else {
+			Password updated successfully. The user was signed out of all sessions and has to choose a new password at the next sign-in.
+		}
+	</p>
 	<div class="mt-4 flex justify-end">
 		<button type="button" class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500" onclick="document.getElementById('password-modal').classList.add('hidden')">
 			Done

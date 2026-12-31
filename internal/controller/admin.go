@@ -60,6 +60,35 @@ func (c *AdminController) GetUser(w http.ResponseWriter, r *http.Request) {
 	httputil.JSON(w, http.StatusOK, body)
 }
 
+// CreateUser handles POST /admin/users (FR-182).
+func (c *AdminController) CreateUser(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Username    string `json:"username"`
+		Email       string `json:"email"`
+		DisplayName string `json:"display_name"`
+		Password    string `json:"password"`
+	}
+	if !httputil.DecodeJSON(w, r, &req) {
+		return
+	}
+	if req.Username == "" || req.Email == "" || req.Password == "" {
+		httputil.Error(w, http.StatusBadRequest, "MISSING_FIELDS", "Username, email, and password are required")
+		return
+	}
+	user, err := c.user.AdminCreateUser(r.Context(), middleware.UserFromContext(r.Context()), service.RegisterInput{
+		Username:    req.Username,
+		Email:       req.Email,
+		DisplayName: req.DisplayName,
+		Password:    req.Password,
+	})
+	if err != nil {
+		writeAccountError(w, "CREATE_FAILED", err)
+		return
+	}
+	logAdminAction(r, "create user", user.ID)
+	httputil.JSON(w, http.StatusCreated, userToJSON(user))
+}
+
 // productRefs lists products by ID and name.
 func productRefs(products []*model.Product) []map[string]string {
 	refs := make([]map[string]string, 0, len(products))
@@ -158,7 +187,7 @@ func (c *AdminController) SetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := c.user.AdminSetPassword(r.Context(), userID, req.Password, currentSessionID(r)); err != nil {
+	if err := c.user.AdminSetPassword(r.Context(), middleware.UserFromContext(r.Context()), userID, req.Password, currentSessionID(r)); err != nil {
 		writeAccountError(w, "PASSWORD_SET_FAILED", err)
 		return
 	}

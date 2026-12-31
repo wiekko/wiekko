@@ -34,7 +34,9 @@ type UserStore interface {
 	UpdateStatus(ctx context.Context, id, status string) error
 	// UpdateAdmin grants or withdraws the administrator role.
 	UpdateAdmin(ctx context.Context, id string, isAdmin bool) error
-	UpdatePassword(ctx context.Context, id, hash string) error
+	// UpdatePassword sets the password hash and whether the user has to choose
+	// another password at the next sign-in (FR-182).
+	UpdatePassword(ctx context.Context, id, hash string, mustChange bool) error
 	Delete(ctx context.Context, id string) error
 	List(ctx context.Context, filter UserFilter) ([]*model.User, error)
 	// SetTOTP stores the user's TOTP secret (encrypted) and enabled flag and
@@ -52,7 +54,7 @@ type userStore struct {
 }
 
 const userSelectColumns = `u.id, u.username, u.password_hash, u.is_admin, u.status,
-	u.totp_secret, u.totp_enabled, u.created_at, u.updated_at,
+	u.totp_secret, u.totp_enabled, u.must_change_password, u.created_at, u.updated_at,
 	pd_email.ciphertext, pd_email.key_id,
 	pd_dn.ciphertext, pd_dn.key_id`
 
@@ -73,10 +75,10 @@ func (s *userStore) Create(ctx context.Context, user *model.User) error {
 	defer func() { _ = tx.Rollback() }()
 
 	_, err = tx.ExecContext(ctx,
-		`INSERT INTO users (id, username, password_hash, is_admin, status, totp_secret, totp_enabled, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO users (id, username, password_hash, is_admin, status, totp_secret, totp_enabled, must_change_password, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		user.ID, user.Username, user.PasswordHash,
-		user.IsAdmin, user.Status, totpSecret, user.TOTPEnabled,
+		user.IsAdmin, user.Status, totpSecret, user.TOTPEnabled, user.MustChangePassword,
 		user.CreatedAt, user.UpdatedAt,
 	)
 	if err != nil {
@@ -142,8 +144,9 @@ func (s *userStore) UpdateAdmin(ctx context.Context, id string, isAdmin bool) er
 	return err
 }
 
-func (s *userStore) UpdatePassword(ctx context.Context, id, hash string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?`, hash, Now(), id)
+func (s *userStore) UpdatePassword(ctx context.Context, id, hash string, mustChange bool) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE users SET password_hash = ?, must_change_password = ?, updated_at = ? WHERE id = ?`, hash, mustChange, Now(), id)
 	return err
 }
 
@@ -291,7 +294,7 @@ func (s *userStore) scanUser(sc scanner) (*model.User, error) {
 	var emailCT, emailKeyID, dnCT, dnKeyID sql.NullString
 
 	err := sc.Scan(&u.ID, &u.Username, &u.PasswordHash,
-		&u.IsAdmin, &u.Status, &u.TOTPSecret, &u.TOTPEnabled, &u.CreatedAt, &u.UpdatedAt,
+		&u.IsAdmin, &u.Status, &u.TOTPSecret, &u.TOTPEnabled, &u.MustChangePassword, &u.CreatedAt, &u.UpdatedAt,
 		&emailCT, &emailKeyID, &dnCT, &dnKeyID)
 	if err != nil {
 		return nil, err

@@ -32,6 +32,48 @@ func NewPageAdmin(user *service.UserService, setting *service.SettingService, in
 	return &PageAdminController{user: user, setting: setting, invitation: invitation, twoFactor: twoFactor, audit: audit, product: product}
 }
 
+// NewUser renders GET /admin/users/new (FR-182).
+func (c *PageAdminController) NewUser(w http.ResponseWriter, r *http.Request) {
+	c.renderNewUser(w, r, http.StatusOK, admin.NewUserProps{})
+}
+
+// CreateUser handles POST /admin/users: it creates an account with an initial
+// password and opens the new user's page.
+func (c *PageAdminController) CreateUser(w http.ResponseWriter, r *http.Request) {
+	// The form comes back without the password after a mistake.
+	props := admin.NewUserProps{
+		Username: r.FormValue("username"), Email: r.FormValue("email"), Name: r.FormValue("display_name"),
+	}
+	password := r.FormValue("password")
+	if password != r.FormValue("password_confirm") {
+		props.Error = "The passwords do not match."
+		c.renderNewUser(w, r, http.StatusUnprocessableEntity, props)
+		return
+	}
+	user, err := c.user.AdminCreateUser(r.Context(), middleware.UserFromContext(r.Context()), service.RegisterInput{
+		Username:    props.Username,
+		Email:       props.Email,
+		DisplayName: props.Name,
+		Password:    password,
+	})
+	if err != nil {
+		props.Error = errorText(err)
+		c.renderNewUser(w, r, http.StatusUnprocessableEntity, props)
+		return
+	}
+	logAdminAction(r, "create user", user.ID)
+	http.Redirect(w, r, "/admin/users/"+user.ID, http.StatusSeeOther)
+}
+
+func (c *PageAdminController) renderNewUser(w http.ResponseWriter, r *http.Request, status int, props admin.NewUserProps) {
+	user := middleware.UserFromContext(r.Context())
+	props.Meta = templates.PageMeta{Title: "Create User", CSRFToken: middleware.CSRFTokenFromContext(r.Context())}
+	props.DisplayName, props.IsAdmin = user.DisplayName, user.IsAdmin
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_ = admin.NewUserPage(props).Render(r.Context(), w)
+}
+
 // GetUser renders GET /admin/users/{id}.
 func (c *PageAdminController) GetUser(w http.ResponseWriter, r *http.Request) {
 	currentUser := middleware.UserFromContext(r.Context())
@@ -144,24 +186,26 @@ func (c *PageAdminController) setAdmin(w http.ResponseWriter, r *http.Request, i
 
 // SetPassword handles POST /admin/users/{id}/password.
 func (c *PageAdminController) SetPassword(w http.ResponseWriter, r *http.Request) {
+	currentUser := middleware.UserFromContext(r.Context())
 	targetID := r.PathValue("id")
+	isSelf := targetID == currentUser.ID
 	password := r.FormValue("password")
 
 	if password == "" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_ = admin.PasswordResetForm(targetID, "Password is required.").Render(r.Context(), w)
+		_ = admin.PasswordResetForm(targetID, isSelf, "Password is required.").Render(r.Context(), w)
 		return
 	}
 
-	if err := c.user.AdminSetPassword(r.Context(), targetID, password, currentSessionID(r)); err != nil {
+	if err := c.user.AdminSetPassword(r.Context(), currentUser, targetID, password, currentSessionID(r)); err != nil {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_ = admin.PasswordResetForm(targetID, errorText(err)).Render(r.Context(), w)
+		_ = admin.PasswordResetForm(targetID, isSelf, errorText(err)).Render(r.Context(), w)
 		return
 	}
 	logAdminAction(r, "set password", targetID)
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_ = admin.PasswordResetSuccess().Render(r.Context(), w)
+	_ = admin.PasswordResetSuccess(isSelf).Render(r.Context(), w)
 }
 
 // ResetTwoFactor handles POST /admin/users/{id}/2fa/reset: it removes the

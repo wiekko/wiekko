@@ -96,7 +96,7 @@ func TestAdminUnlockUser(t *testing.T) {
 func TestAdminSetPassword(t *testing.T) {
 	t.Run("valid", func(t *testing.T) {
 		env := newTestEnv(t)
-		env.Users.UpdatePasswordFunc = func(_ context.Context, _, _ string) error { return nil }
+		env.Users.UpdatePasswordFunc = func(_ context.Context, _, _ string, _ bool) error { return nil }
 		env.Sessions.DeleteByUserIDFunc = func(_ context.Context, _ string) error { return nil }
 
 		ctrl := controller.NewAdmin(env.Services.User, env.Services.Setting)

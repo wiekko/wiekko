@@ -312,7 +312,7 @@ func TestChangePassword(t *testing.T) {
 		svc := newUserService(
 			&testutil.MockUserStore{
 				GetByIDFunc:        func(_ context.Context, _ string) (*model.User, error) { return user, nil },
-				UpdatePasswordFunc: func(_ context.Context, _, h string) error { updatedHash = h; return nil },
+				UpdatePasswordFunc: func(_ context.Context, _, h string, _ bool) error { updatedHash = h; return nil },
 			},
 			&testutil.MockSessionStore{
 				DeleteByUserIDExceptFunc: func(_ context.Context, userID, keepID string) error {
@@ -343,7 +343,7 @@ func TestChangePassword(t *testing.T) {
 		svc := newUserService(
 			&testutil.MockUserStore{
 				GetByIDFunc:        func(_ context.Context, _ string) (*model.User, error) { return user, nil },
-				UpdatePasswordFunc: func(_ context.Context, _, _ string) error { return nil },
+				UpdatePasswordFunc: func(_ context.Context, _, _ string, _ bool) error { return nil },
 			},
 			&testutil.MockSessionStore{
 				DeleteByUserIDFunc: func(_ context.Context, userID string) error { ended = userID; return nil },
@@ -587,7 +587,7 @@ func TestAdminSetPassword(t *testing.T) {
 	var updatedHash, ended, kept string
 	svc := newUserService(
 		&testutil.MockUserStore{
-			UpdatePasswordFunc: func(_ context.Context, _, h string) error { updatedHash = h; return nil },
+			UpdatePasswordFunc: func(_ context.Context, _, h string, _ bool) error { updatedHash = h; return nil },
 		},
 		&testutil.MockSessionStore{
 			DeleteByUserIDExceptFunc: func(_ context.Context, userID, keepID string) error {
@@ -599,7 +599,7 @@ func TestAdminSetPassword(t *testing.T) {
 			GetFunc: settingsGetFunc(map[string]string{}),
 		}, nil, noopProvider(),
 	)
-	if err := svc.AdminSetPassword(context.Background(), "u1", "NewPass1!", "admin-session"); err != nil {
+	if err := svc.AdminSetPassword(context.Background(), &model.User{ID: "admin", IsAdmin: true}, "u1", "NewPass1!", "admin-session"); err != nil {
 		t.Fatalf("AdminSetPassword: %v", err)
 	}
 	if updatedHash != "hashed" {

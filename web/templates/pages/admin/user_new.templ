@@ -1,0 +1,89 @@
+// SPDX-FileCopyrightText: 2026 Jesco Freund (daemotron)
+// SPDX-License-Identifier: EUPL-1.2
+
+package admin
+
+import (
+	"wiekko.net/web/templates"
+	layout "wiekko.net/web/templates/layout"
+	"wiekko.net/web/templates/patterns"
+	"wiekko.net/web/templates/ui"
+)
+
+// NewUserProps holds the data for the page that creates an account (FR-182).
+type NewUserProps struct {
+	Meta        templates.PageMeta
+	DisplayName string // of the administrator
+	IsAdmin     bool
+	// Username, Email and Name are what was entered for the new account.
+	Username string
+	Email    string
+	Name     string
+	Error    string
+}
+
+templ NewUserPage(props NewUserProps) {
+	@layout.AppLayout(layout.AppLayoutProps{
+		Meta:          props.Meta,
+		DisplayName:   props.DisplayName,
+		IsAdmin:       props.IsAdmin,
+		ActiveSection: "admin-users",
+	}) {
+		<div class="mx-auto max-w-2xl space-y-6">
+			@ui.Breadcrumb([]templates.BreadcrumbItem{
+				{Label: "Users", Href: "/admin/users"},
+				{Label: "Create User"},
+			})
+			<div>
+				<h1 class="text-2xl font-bold text-gray-900 dark:text-gray-100">Create User</h1>
+				<p class="mt-1 text-sm text-gray-500 dark:text-gray-400">The account is active at once. Wiekko sends no email about it: pass the username and the initial password on yourself.</p>
+			</div>
+			@ui.Card() {
+				@ui.CardBody() {
+					<form method="POST" action="/admin/users" class="space-y-6" autocomplete="off">
+						<input type="hidden" name="_csrf" value={ props.Meta.CSRFToken }/>
+						@patterns.FormError(props.Error)
+						@ui.TextInput(ui.InputProps{
+							ID:       "username",
+							Name:     "username",
+							Label:    "Username",
+							Value:    props.Username,
+							Required: true,
+						})
+						@ui.TextInput(ui.InputProps{
+							ID:       "display_name",
+							Name:     "display_name",
+							Label:    "Display Name",
+							Value:    props.Name,
+							HelpText: "The username is used if you leave this empty.",
+						})
+						@ui.TextInput(ui.InputProps{
+							ID:       "email",
+							Name:     "email",
+							Label:    "Email",
+							Type:     "email",
+							Value:    props.Email,
+							Required: true,
+						})
+						@ui.TextInput(ui.InputProps{
+							ID:       "password",
+							Name:     "password",
+							Label:    "Initial Password",
+							Type:     "password",
+							Required: true,
+							HelpText: "The user has to replace it at the first sign-in.",
+						})
+						@ui.TextInput(ui.InputProps{
+							ID:       "password_confirm",
+							Name:     "password_confirm",
+							Label:    "Confirm Initial Password",
+							Type:     "password",
+							Required: true,
+						})
+						@patterns.FormActions("Create User", "/admin/users")
+					</form>
+				}
+			}
+		</div>
+	}
+}

@@ -61,6 +61,12 @@ If the administrator has enabled self-registration, people can also create an ac
 sign-in page (**Register**) and then be added to the product by you. With moderation enabled, such an
 account waits for an administrator's approval under `/admin/users` before it can sign in.
 
+An administrator can also create accounts directly, for example for a whole team, with **Create User** under
+`/admin/users`. They pass on the username and an initial password, and you then add the new users to the
+product like any other. At the first sign-in Wiekko asks for that initial password once more and for a new
+one of the user's own; nothing else is accessible before. The same happens after an administrator has set a
+new password for someone.
+
 A product can have **several owners**, for example co-owners or a deputy. To add one, choose the role
 **Owner** when you add, invite or change a member; you stay an owner yourself. All owners have the same
 rights, so each of them can also change or remove the others, or step down. The last owner can do neither

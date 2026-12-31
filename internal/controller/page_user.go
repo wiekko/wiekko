@@ -16,6 +16,7 @@ import (
 	"wiekko.net/internal/model"
 	"wiekko.net/internal/service"
 	"wiekko.net/web/templates"
+	login "wiekko.net/web/templates/pages/login"
 	userpage "wiekko.net/web/templates/pages/user"
 )
 
@@ -148,6 +149,42 @@ func (c *PageUserController) ChangePassword(w http.ResponseWriter, r *http.Reque
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = userpage.PasswordCard("Password changed successfully. You were signed out on all other devices.", false).Render(r.Context(), w)
+}
+
+// ReplacePasswordPage renders GET /user/password: users who signed in with a
+// password an administrator chose land here (FR-182).
+func (c *PageUserController) ReplacePasswordPage(w http.ResponseWriter, r *http.Request) {
+	if !middleware.UserFromContext(r.Context()).MustChangePassword {
+		http.Redirect(w, r, "/user/profile", http.StatusSeeOther)
+		return
+	}
+	renderReplacePassword(w, r, http.StatusOK, "")
+}
+
+// ReplacePassword handles POST /user/password. The session it is made from
+// stays; a pending two-factor setup follows on the next page.
+func (c *PageUserController) ReplacePassword(w http.ResponseWriter, r *http.Request) {
+	user := middleware.UserFromContext(r.Context())
+	if !user.MustChangePassword {
+		http.Redirect(w, r, "/user/profile", http.StatusSeeOther)
+		return
+	}
+	newPassword := r.FormValue("new_password")
+	if newPassword != r.FormValue("confirm_password") {
+		renderReplacePassword(w, r, http.StatusUnprocessableEntity, "The new passwords do not match.")
+		return
+	}
+	if err := c.user.ChangePassword(r.Context(), user.ID, r.FormValue("old_password"), newPassword, currentSessionID(r)); err != nil {
+		renderReplacePassword(w, r, http.StatusUnprocessableEntity, errorText(err))
+		return
+	}
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func renderReplacePassword(w http.ResponseWriter, r *http.Request, status int, message string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_ = login.ReplacePasswordPage(middleware.CSRFTokenFromContext(r.Context()), message).Render(r.Context(), w)
 }
 
 // RequestDeletion handles POST /user/profile/delete.

@@ -94,12 +94,25 @@ func TestUserStoreRoundTrip(t *testing.T) {
 		if err := s.UpdateStatus(ctx, alice.ID, model.UserStatusPendingApproval); err != nil {
 			t.Fatalf("update status: %v", err)
 		}
-		if err := s.UpdatePassword(ctx, alice.ID, "new-hash"); err != nil {
+		if err := s.UpdatePassword(ctx, alice.ID, "new-hash", true); err != nil {
 			t.Fatalf("update password: %v", err)
 		}
 		got, _ = s.GetByID(ctx, alice.ID)
-		if got.Status != model.UserStatusPendingApproval || got.PasswordHash != "new-hash" {
+		if got.Status != model.UserStatusPendingApproval || got.PasswordHash != "new-hash" || !got.MustChangePassword {
 			t.Errorf("status/password not updated: %+v", got)
+		}
+		// A profile change leaves the pending password change alone (FR-182).
+		if err := s.Update(ctx, got); err != nil {
+			t.Fatalf("update: %v", err)
+		}
+		if got, err := s.GetByID(ctx, alice.ID); err != nil || !got.MustChangePassword {
+			t.Errorf("after a profile change got %+v, %v", got, err)
+		}
+		if err := s.UpdatePassword(ctx, alice.ID, "new-hash", false); err != nil {
+			t.Fatalf("update password: %v", err)
+		}
+		if got, err := s.GetByID(ctx, alice.ID); err != nil || got.MustChangePassword {
+			t.Errorf("after replacing the password got %+v, %v", got, err)
 		}
 		if _, err := time.Parse(time.RFC3339, got.UpdatedAt); err != nil {
 			t.Errorf("updated_at %q is not RFC 3339: %v", got.UpdatedAt, err)

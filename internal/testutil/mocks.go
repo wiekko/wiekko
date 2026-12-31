@@ -23,7 +23,7 @@ type MockUserStore struct {
 	UpdateFunc          func(ctx context.Context, user *model.User) error
 	UpdateStatusFunc    func(ctx context.Context, id, status string) error
 	UpdateAdminFunc     func(ctx context.Context, id string, isAdmin bool) error
-	UpdatePasswordFunc  func(ctx context.Context, id, hash string) error
+	UpdatePasswordFunc  func(ctx context.Context, id, hash string, mustChange bool) error
 	DeleteFunc          func(ctx context.Context, id string) error
 	ListFunc            func(ctx context.Context, filter store.UserFilter) ([]*model.User, error)
 	CountFunc           func(ctx context.Context) (int64, error)
@@ -52,8 +52,8 @@ func (m *MockUserStore) UpdateStatus(ctx context.Context, id, status string) err
 func (m *MockUserStore) UpdateAdmin(ctx context.Context, id string, isAdmin bool) error {
 	return m.UpdateAdminFunc(ctx, id, isAdmin)
 }
-func (m *MockUserStore) UpdatePassword(ctx context.Context, id, hash string) error {
-	return m.UpdatePasswordFunc(ctx, id, hash)
+func (m *MockUserStore) UpdatePassword(ctx context.Context, id, hash string, mustChange bool) error {
+	return m.UpdatePasswordFunc(ctx, id, hash, mustChange)
 }
 func (m *MockUserStore) Delete(ctx context.Context, id string) error {
 	return m.DeleteFunc(ctx, id)

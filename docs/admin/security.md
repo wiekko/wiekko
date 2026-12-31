@@ -177,7 +177,7 @@ administrator loses access, the way back is a change in the database. On the use
   products then; they make someone else an owner on the product's **Team** page.
 - **Forgotten passwords:** with [mail](configuration.md#mail), users can ask for a reset link on the
   sign-in page (see [Email](#email)). Without mail, administrators set new passwords for users from the
-  user's detail page. Either way, the new password ends all of that user's sessions, and a second factor
+  user's detail page; these are [temporary](#temporary-passwords). Either way, the new password ends all of that user's sessions, and a second factor
   stays on.
 - **Sessions** expire after `WIEKKO_SESSION_TTL` (24 hours by default). The database stores only a hash
   of each session token, so a database backup contains nothing that works as a session cookie. Changing a password ends the
@@ -196,18 +196,33 @@ administrator loses access, the way back is a change in the database. On the use
   cannot be used to lock out a stranger; a user who is blocked this way should change their password.
   The server logs `second factor blocked after repeated wrong codes` with the user ID.
 
+### Temporary passwords
+
+A password that an administrator chose, for a [new account](#new-accounts) or in place of a forgotten one,
+is known to two people. The user therefore has to replace it at the next sign-in, with a different one,
+before anything else is accessible: pages lead to `/user/password`, and API calls with the session get
+`403 PASSWORD_CHANGE_REQUIRED`. The user's page under `/admin/users` shows that the change is pending.
+
+- If two-factor authentication is required as well, its setup follows after the password change.
+- A password reset by email link also counts as the change.
+- Personal access tokens keep working in the meantime, as they do after any password change: a token is a
+  separate credential. If you set a new password because an account may be compromised, have its tokens
+  revoked as well, or lock the account. A new account has no tokens, and cannot create one before the
+  change.
+- Administrators who set their own password do not have to change it again.
+
 ### Records of administrative actions
 
 Changes to a product's team (adding and removing members, changing roles, transferring ownership) are
-recorded in the product's audit trail. Granting and withdrawing the administrator role is recorded in the
-audit trail under `/admin/audit` (type *user*). Administrator actions (these, as well as approving, locking,
+recorded in the product's audit trail. Creating a user, and granting and withdrawing the administrator role,
+are recorded in the audit trail under `/admin/audit` (type *user*). Administrator actions (these, as well as approving, locking,
 unlocking and deleting users, setting passwords, resetting 2FA, changing instance settings) are written to the server log as
 `administrator action` with the administrator's and the affected user's ID and the client address. Keep
 the log if you need to trace them later.
 
 ## New accounts
 
-People get an account in one of two ways:
+People get an account in one of three ways:
 
 - **Invitation:** a product owner invites someone to their product with a role (on the product's Team
   page), or an administrator invites someone to the installation (`/admin/invitations`). With mail, the
@@ -221,9 +236,17 @@ People get an account in one of two ways:
   the server can create an account on `/register`. With *moderation* enabled, such accounts wait for an
   administrator's approval under `/admin/users` before they can sign in. A self-registered account
   belongs to no product until a product owner adds it.
+- **Created by an administrator**, with **Create User** under `/admin/users`: the administrator enters
+  username, display name, email address and an initial password. The account is active at once, whatever
+  the moderation setting. Wiekko sends no email about it, so this works without mail; pass the username
+  and the initial password on over a channel only that person reads. The user has to replace the password
+  at the first sign-in (see [Temporary passwords](#temporary-passwords)). The account has no
+  administrator rights and belongs to no product; grant both afterwards, on the user's page and on the
+  product's Team page. Wiekko does not verify the email address, so check it: password reset links go
+  there.
 
 Creating accounts is limited to 20 attempts per client address and hour, for self-registration and
-invitations together; after that the form and the API (`429 TOO_MANY_ATTEMPTS`) ask to wait.
+invitations together (not for administrators creating users); after that the form and the API (`429 TOO_MANY_ATTEMPTS`) ask to wait.
 
 Only product owners (and administrators) can invite to a product, and only administrators can invite to
 the installation without a product.

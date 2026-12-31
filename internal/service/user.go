@@ -136,6 +136,53 @@ func (s *UserService) Register(ctx context.Context, input RegisterInput) (*model
 	return user, nil
 }
 
+// AdminCreateUser creates an account on behalf of someone else (FR-182), and
+// records it in the audit trail. Administrators only. The account is active at
+// once, without moderation, and has neither the administrator role nor any
+// product role. Its owner has to replace the initial password at the first
+// sign-in. No email is sent: the administrator passes the credentials on.
+func (s *UserService) AdminCreateUser(ctx context.Context, actor *model.User, input RegisterInput) (*model.User, error) {
+	if err := requireAdmin(actor); err != nil {
+		return nil, err
+	}
+	input, err := normalizeRegisterInput(input)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.ensureAvailable(ctx, input.Username, input.Email); err != nil {
+		return nil, err
+	}
+	hash, err := s.validateAndHashPassword(ctx, input.Password)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	user := &model.User{
+		ID:                 uuid.New().String(),
+		Username:           input.Username,
+		Email:              input.Email,
+		DisplayName:        input.DisplayName,
+		PasswordHash:       hash,
+		Status:             model.UserStatusActive,
+		MustChangePassword: true,
+		CreatedAt:          now,
+		UpdatedAt:          now,
+	}
+	err = inTx(ctx, s.tx, func(ctx context.Context) error {
+		if err := s.users.Create(ctx, user); err != nil {
+			return fmt.Errorf("create user: %w", err)
+		}
+		return s.audit.Create(ctx, &model.AuditEntry{
+			ID: uuid.New().String(), EntityType: AuditEntityUser, EntityID: user.ID,
+			UserID: actor.ID, Action: "create", CreatedAt: now,
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return user, nil
+}
+
 // LookupInvitation returns what a usable invitation offers, for the page its
 // link opens. Accepted, expired and unknown tokens are reported as errors.
 func (s *UserService) LookupInvitation(ctx context.Context, rawToken string) (*InvitationDetails, error) {
@@ -386,14 +433,30 @@ func (s *UserService) ChangePassword(ctx context.Context, id, oldPassword, newPa
 	if err := s.provider.VerifyPassword(oldPassword, user.PasswordHash); err != nil {
 		return errors.New("current password is incorrect")
 	}
+	if err := s.ensurePasswordReplaced(user, newPassword); err != nil {
+		return err
+	}
 	hash, err := s.validateAndHashPassword(ctx, newPassword)
 	if err != nil {
 		return err
 	}
-	if err := s.users.UpdatePassword(ctx, id, hash); err != nil {
+	if err := s.users.UpdatePassword(ctx, id, hash, false); err != nil {
 		return err
 	}
 	return s.endSessions(ctx, id, keepSessionID)
+}
+
+// ErrPasswordNotReplaced is returned when a user who has to replace a password
+// chosen by an administrator enters that same password again.
+var ErrPasswordNotReplaced = errors.New("choose a password other than the one an administrator set for you")
+
+// ensurePasswordReplaced refuses to end a pending password change (FR-182)
+// with the password that was to be replaced.
+func (s *UserService) ensurePasswordReplaced(user *model.User, newPassword string) error {
+	if user.MustChangePassword && s.provider.VerifyPassword(newPassword, user.PasswordHash) == nil {
+		return inputError(ErrPasswordNotReplaced)
+	}
+	return nil
 }
 
 // endSessions deletes the user's web sessions except keepSessionID (none if
@@ -615,17 +678,27 @@ func (s *UserService) RequestDeletion(ctx context.Context, id, password string) 
 }
 
 // AdminSetPassword sets a new password for any user (admin only) and ends all
-// of that user's sessions. keepSessionID is the administrator's own session:
+// of that user's sessions. Someone else's password is a temporary one: that
+// user has to replace it at the next sign-in (FR-182). keepSessionID is the administrator's own session:
 // it only matches when administrators reset their own password, which then
 // does not sign them out.
-func (s *UserService) AdminSetPassword(ctx context.Context, targetID, newPassword, keepSessionID string) error {
+func (s *UserService) AdminSetPassword(ctx context.Context, actor *model.User, targetID, newPassword, keepSessionID string) error {
+	if err := requireAdmin(actor); err != nil {
+		return err
+	}
+	isSelf := actor.ID == targetID
+	if isSelf {
+		if err := s.ensurePasswordReplaced(actor, newPassword); err != nil {
+			return err
+		}
+	}
 	hash, err := s.validateAndHashPassword(ctx, newPassword)
 	if err != nil {
 		return err
 	}
 	// The new password and the end of the old sessions go together.
 	return inTx(ctx, s.tx, func(ctx context.Context) error {
-		if err := s.users.UpdatePassword(ctx, targetID, hash); err != nil {
+		if err := s.users.UpdatePassword(ctx, targetID, hash, !isSelf); err != nil {
 			return err
 		}
 		return s.endSessions(ctx, targetID, keepSessionID)

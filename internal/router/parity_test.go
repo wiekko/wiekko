@@ -55,6 +55,19 @@ func TestAPIParityEndpoints(t *testing.T) {
 			t.Errorf("invite with an unknown role: status %d", status)
 		}
 
+		// Administrators create users (FR-182) and appoint each other (FR-181).
+		env := adminRoleEnv{e, t}
+		adminPAT, err := e.svc.PAT.Create(ctx, admin, service.CreatePATInput{Name: "admin", Grants: access.Grants{access.Admin: access.Write}, Password: goodPassword})
+		must(err)
+		if resp, body := env.submit(nil, adminPAT.RawToken, "", "/api/v1/admin/users", map[string]string{
+			"username": "ann", "email": "ann@example.com", "display_name": "Ann", "password": initialPassword,
+		}); resp.StatusCode != http.StatusCreated || !strings.Contains(body, `"display_name":"Ann"`) {
+			t.Fatalf("create user: %d %s", resp.StatusCode, body)
+		}
+		if resp, body := env.send(nil, adminPAT.RawToken, "", http.MethodPost, "/api/v1/admin/users/"+env.user("ann").ID+"/grant-admin"); resp.StatusCode != http.StatusOK || !env.user("ann").IsAdmin {
+			t.Fatalf("grant the administrator role: %d %s", resp.StatusCode, body)
+		}
+
 		// Splitting the statuses gives defects a set of their own.
 		reqStatuses, err := e.svc.Milestone.ListStatuses(ctx, admin, pid, model.RequirementKindRequirement)
 		must(err)

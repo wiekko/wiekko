@@ -257,6 +257,27 @@ bulk operation it is about several items. Lists then name the first three; the s
 `{"assigned": true, "status": true, "comment": true}`. `PATCH` the same address to switch some on or off; kinds
 you leave out stay as they are. This affects new notifications only.
 
+### Creating accounts
+
+`POST /api/v1/admin/users` (`admin:write`) creates an active account with an initial password:
+
+```json
+{"username": "ada", "email": "ada@example.com", "display_name": "Ada", "password": "…"}
+```
+
+`display_name` is optional. The answer is `201` with the user. A username or email address in use, or a
+password that violates the policy, is refused with `400 CREATE_FAILED`. No email is sent.
+
+The user has to replace the initial password before a session gives access to anything else; the same goes
+for a password set with `POST /api/v1/admin/users/{id}/password` for another user. Until then:
+
+- `password_change_required` is `true` in the user object, which signing in, `GET /api/v1/user/me` and
+  `GET /api/v1/admin/users` return.
+- Requests with the session get `403 PASSWORD_CHANGE_REQUIRED`, except for `GET /api/v1/user/me`, signing
+  out, and the change itself: `POST /api/v1/user/me/password` with `old_password` and a different
+  `new_password`.
+- Access tokens are not affected.
+
 ### Deleting and locking accounts
 
 - `POST /api/v1/user/me/delete` is refused with `400 DELETION_FAILED` while you are the only active
@@ -290,5 +311,6 @@ purging `admin:write`). The filters `product_id`, `entity_type`, `user_id`, `act
   answers with `{"purged": n}`. A product that still exists keeps its history (`409 PRODUCT_EXISTS`).
   The purge itself is recorded as one entry with the action `purge_audit`.
 
-Changes of the administrator role are entries without a product: `entity_type` is `user`, `entity_id` the
-user concerned, and `action` is `grant_admin` or `withdraw_admin`.
+Accounts created by an administrator and changes of the administrator role are entries without a product:
+`entity_type` is `user`, `entity_id` the user concerned, and `action` is `create`, `grant_admin` or
+`withdraw_admin`.
