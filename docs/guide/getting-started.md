@@ -49,12 +49,15 @@ People who have no account yet can be invited:
    - **Create a link to pass on myself**: Wiekko shows the link, and you send it through a chat, a forum
      message or any other channel only that person reads: whoever opens it can use it.
 
-   Without email, Wiekko always shows the link.
-3. Choose **Send Invitation**.
+   Without email, there is no choice: Wiekko always shows the link, and the form says so.
+3. Choose **Send Invitation**, or **Create Link** for a link. A link is shown only this once, so copy it right
+   away.
 4. The link opens a page where they choose a username and password. Their account gets the invited email
    address, joins the product with the invited role, and they are signed in right away.
 
-An invitation link works once and expires after 7 days. Accounts created from an invitation never need an
+An invitation link works once and expires after 7 days. If it was lost or has expired, choose **New Link** next to
+the person under **Pending Invitations** on the same page: the old link stops working, and the 7 days start over.
+The new link is shown to you, also if the first one was sent by email. Accounts created from an invitation never need an
 administrator's approval.
 
 If the administrator has enabled self-registration, people can also create an account themselves on the

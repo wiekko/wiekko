@@ -116,6 +116,7 @@ func mountAPIv1(mux *http.ServeMux, svc *service.Services, cookieSecure bool) ma
 	// Admin: invitations (admin only).
 	api.admin("POST /admin/invitations", need(access.W(access.Admin)), csrf(http.HandlerFunc(invCtrl.Create)))
 	api.admin("GET /admin/invitations", need(access.R(access.Admin)), http.HandlerFunc(invCtrl.List))
+	api.admin("POST /admin/invitations/{id}/link", need(access.W(access.Admin)), csrf(http.HandlerFunc(invCtrl.NewLink)))
 	api.admin("DELETE /admin/invitations/{id}", need(access.W(access.Admin)), csrf(http.HandlerFunc(invCtrl.Delete)))
 
 	// Admin: audit trail across products, including deleted ones (admin only).
@@ -137,6 +138,8 @@ func mountAPIv1(mux *http.ServeMux, svc *service.Services, cookieSecure bool) ma
 	api.authed("PATCH /products/{productId}/members/{userId}", need(access.W(access.Settings)), csrf(http.HandlerFunc(productCtrl.UpdateMember)))
 	api.authed("DELETE /products/{productId}/members/{userId}", need(access.W(access.Settings)), csrf(http.HandlerFunc(productCtrl.RemoveMember)))
 	api.authed("POST /products/{productId}/transfer-ownership", need(access.W(access.Settings)), csrf(http.HandlerFunc(productCtrl.TransferOwnership)))
+	api.authed("GET /products/{productId}/invitations", need(access.R(access.Settings)), http.HandlerFunc(invCtrl.ListForProduct))
+	api.authed("POST /products/{productId}/invitations/{id}/link", need(access.W(access.Settings)), csrf(http.HandlerFunc(invCtrl.NewLink)))
 	api.authed("POST /products/{productId}/invitations", need(access.W(access.Settings)), csrf(http.HandlerFunc(invCtrl.CreateForProduct)))
 
 	// Components.

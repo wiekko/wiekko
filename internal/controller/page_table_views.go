@@ -5,6 +5,7 @@ package controller
 
 import (
 	"cmp"
+	"log/slog"
 	"net/http"
 
 	"github.com/a-h/templ"
@@ -517,6 +518,11 @@ func (c *PageProductController) Team(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
+	}
+	if props.IsOwnerOrAdmin {
+		if props.Invitations, err = c.invitation.ListPending(r.Context(), user, props.Product.ID); err != nil {
+			slog.Error("list pending invitations", "product_id", props.Product.ID, "err", err)
+		}
 	}
 	renderTableView(w, r, productpage.TeamTableID, &props.TableView,
 		func() templ.Component { return productpage.TeamTableContent(props) },

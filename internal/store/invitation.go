@@ -19,7 +19,14 @@ import (
 type InvitationStore interface {
 	Create(ctx context.Context, inv *model.Invitation) error
 	GetByTokenHash(ctx context.Context, hash string) (*model.Invitation, error)
+	GetByID(ctx context.Context, id string) (*model.Invitation, error)
 	List(ctx context.Context) ([]*model.Invitation, error)
+	// ListPendingByProduct returns the invitations to a product that nobody
+	// has accepted yet, expired ones included, newest first.
+	ListPendingByProduct(ctx context.Context, productID string) ([]*model.Invitation, error)
+	// ReplaceToken gives an invitation a new token and expiry. It returns
+	// ErrNotChanged when the invitation was accepted already (or is gone).
+	ReplaceToken(ctx context.Context, id, tokenHash, expiresAt string) error
 	Delete(ctx context.Context, id string) error
 	MarkAccepted(ctx context.Context, id, acceptedAt string) error
 }
@@ -71,8 +78,15 @@ func (s *invitationStore) Create(ctx context.Context, inv *model.Invitation) err
 }
 
 func (s *invitationStore) GetByTokenHash(ctx context.Context, hash string) (*model.Invitation, error) {
-	row := s.db.QueryRowContext(ctx,
-		`SELECT `+invSelectColumns+` `+invJoins+` WHERE i.token_hash = ?`, hash)
+	return s.getOne(ctx, `i.token_hash = ?`, hash)
+}
+
+func (s *invitationStore) GetByID(ctx context.Context, id string) (*model.Invitation, error) {
+	return s.getOne(ctx, `i.id = ?`, id)
+}
+
+func (s *invitationStore) getOne(ctx context.Context, where, arg string) (*model.Invitation, error) {
+	row := s.db.QueryRowContext(ctx, `SELECT `+invSelectColumns+` `+invJoins+` WHERE `+where, arg)
 	inv, err := s.scanInvitation(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("invitation not found: %w", err)
@@ -81,8 +95,16 @@ func (s *invitationStore) GetByTokenHash(ctx context.Context, hash string) (*mod
 }
 
 func (s *invitationStore) List(ctx context.Context) ([]*model.Invitation, error) {
+	return s.list(ctx, ``)
+}
+
+func (s *invitationStore) ListPendingByProduct(ctx context.Context, productID string) ([]*model.Invitation, error) {
+	return s.list(ctx, ` WHERE i.product_id = ? AND i.accepted_at IS NULL`, productID)
+}
+
+func (s *invitationStore) list(ctx context.Context, where string, args ...any) ([]*model.Invitation, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT `+invSelectColumns+` `+invJoins+` ORDER BY i.created_at DESC`)
+		`SELECT `+invSelectColumns+` `+invJoins+where+` ORDER BY i.created_at DESC`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -125,6 +147,12 @@ func (s *invitationStore) Delete(ctx context.Context, id string) error {
 func (s *invitationStore) MarkAccepted(ctx context.Context, id, acceptedAt string) error {
 	return requireChanged(s.db.ExecContext(ctx,
 		`UPDATE invitations SET accepted_at = ? WHERE id = ? AND accepted_at IS NULL`, acceptedAt, id))
+}
+
+func (s *invitationStore) ReplaceToken(ctx context.Context, id, tokenHash, expiresAt string) error {
+	return requireChanged(s.db.ExecContext(ctx,
+		`UPDATE invitations SET token_hash = ?, expires_at = ? WHERE id = ? AND accepted_at IS NULL`,
+		tokenHash, expiresAt, id))
 }
 
 func (s *invitationStore) scanInvitation(sc scanner) (*model.Invitation, error) {

@@ -232,6 +232,10 @@ People get an account in one of three ways:
   account, so treat it as a secret: it works once, expires after 7 days, and is never written to the log.
   An emailed link is not shown to the inviter, so the new account has proven that its owner reads that
   mailbox. Accounts created from an invitation skip moderation.
+  While an invitation is pending, administrators (`/admin/invitations`) and, for their product, its owners
+  (on the Team page) can create a **new link** for it, for example if the first one was lost or reached the
+  wrong person. The old link stops working at once and the 7 days start over. The new link is always shown
+  to whoever creates it, so it does not prove that the mailbox is read.
 - **Self-registration**, if *self-registration* is enabled in the instance settings: anyone who can reach
   the server can create an account on `/register`. With *moderation* enabled, such accounts wait for an
   administrator's approval under `/admin/users` before they can sign in. A self-registered account

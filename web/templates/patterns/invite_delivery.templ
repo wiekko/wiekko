@@ -3,12 +3,14 @@
 
 package patterns
 
+import "wiekko.net/web/templates/ui"
+
 const inviteRadioClass = "border-gray-300 text-indigo-600 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-900"
 
 // InviteDelivery lets the inviter choose how an invitation reaches the
 // invited person: by email from Wiekko, or as a link they pass on themselves
-// (chat, forum message, …). Without mail only links exist, and the choice is
-// not shown.
+// (chat, forum message, …). Without mail only links exist, and the form says
+// so instead of offering the choice (DF-183).
 templ InviteDelivery(mailEnabled bool) {
 	if mailEnabled {
 		<fieldset>
@@ -26,5 +28,100 @@ templ InviteDelivery(mailEnabled bool) {
 		</fieldset>
 	} else {
 		<input type="hidden" name="delivery" value="link"/>
+		<p class="max-w-prose text-sm text-gray-500 dark:text-gray-400">
+			This server sends no email. You get a link and pass it on to the person yourself, for example in a chat.
+		</p>
 	}
+}
+
+// InviteForm is the form of an invitation; the children are its fields. Its
+// button follows the chosen delivery, the result appears below it, and the
+// address is emptied for the next invitation.
+templ InviteForm(action string, mailEnabled bool, attrs templ.Attributes) {
+	<form
+		class="group/invite space-y-4"
+		hx-post={ action }
+		hx-target={ "#" + InviteResultID }
+		hx-swap="innerHTML"
+		hx-on::after-request="if (event.detail.xhr.getResponseHeader('HX-Trigger')) this.elements.email.value = ''"
+		{ attrs... }
+	>
+		{ children... }
+		@InviteDelivery(mailEnabled)
+		@inviteSubmit(mailEnabled)
+	</form>
+	<div id={ InviteResultID } class="mt-4 scroll-mt-24 empty:hidden" aria-live="polite"></div>
+}
+
+// InviteResultID is the element that shows what became of an invitation.
+const InviteResultID = "invite-result"
+
+// inviteSubmit is the button of an invitation form. It names what happens:
+// an email is sent, or a link created.
+templ inviteSubmit(mailEnabled bool) {
+	@ui.Button(ui.ButtonProps{Variant: "primary", Size: "md", Type: "submit"}) {
+		if mailEnabled {
+			<span class="inline-flex items-center gap-2 group-has-[[value=link]:checked]/invite:hidden">
+				Send Invitation
+				@ui.Icon("send", "sm")
+			</span>
+			<span class="hidden items-center gap-2 group-has-[[value=link]:checked]/invite:inline-flex">
+				Create Link
+				@ui.Icon("link", "sm")
+			</span>
+		} else {
+			Create Link
+			@ui.Icon("link", "sm")
+		}
+	}
+}
+
+// InviteNewLink gives a pending invitation a new link.
+templ InviteNewLink(url, email string) {
+	<button
+		type="button"
+		class="text-sm font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
+		hx-post={ url }
+		hx-target={ "#" + InviteResultID }
+		hx-swap={ "innerHTML show:#" + InviteResultID + ":top" }
+		{ ui.Confirm(ui.ConfirmNeutral, "New invitation link", "Create link", "Create a new link for "+email+"? The current link stops working, and the 7 days until it expires start over.")... }
+	>
+		New Link
+	</button>
+}
+
+// InviteSent confirms an invitation sent by email; the link went to the
+// invited address only.
+templ InviteSent(email string) {
+	<div class="rounded-md bg-emerald-50 p-4 dark:bg-emerald-900/30">
+		<p class="text-sm font-medium text-emerald-700 dark:text-emerald-400">Invitation sent to { email }.</p>
+		<p class="mt-1 text-sm text-emerald-700 dark:text-emerald-400">The link in the email works once and expires in 7 days.</p>
+	</div>
+}
+
+// InviteLink shows the link of an invitation, the only time it is available.
+templ InviteLink(email, url string, replaced bool) {
+	<div class="rounded-md bg-emerald-50 p-4 dark:bg-emerald-900/30">
+		<p class="text-sm font-medium text-emerald-700 dark:text-emerald-400">
+			if replaced {
+				New link for { email }. The previous one no longer works.
+			} else {
+				Invitation link for { email }
+			}
+		</p>
+		<div class="mt-2 flex items-start gap-2">
+			<code class="block min-w-0 flex-1 rounded bg-emerald-100 px-2 py-1.5 font-mono text-xs break-all text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">{ url }</code>
+			@ui.Button(ui.ButtonProps{
+				Variant: "secondary",
+				Size:    "sm",
+				Attrs:   templ.Attributes{"data-copy": url, "onclick": templ.JSUnsafeFuncCall("copyCommand(this)")},
+			}) {
+				@ui.Icon("copy", "sm")
+				<span data-copy-label aria-live="polite">Copy</span>
+			}
+		</div>
+		<p class="mt-2 text-sm text-emerald-700 dark:text-emerald-400">
+			Copy it now: it is not shown again. Pass it on to this person only. It works once and expires in 7 days.
+		</p>
+	</div>
 }

@@ -8,11 +8,15 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
+
+	"github.com/a-h/templ"
 
 	"wiekko.net/internal/httputil"
 	"wiekko.net/internal/middleware"
 	"wiekko.net/internal/model"
 	"wiekko.net/internal/service"
+	"wiekko.net/web/templates/patterns"
 )
 
 // InvitationController handles invitation endpoints.
@@ -103,11 +107,39 @@ func (c *InvitationController) create(w http.ResponseWriter, r *http.Request, em
 		fail(err)
 		return
 	}
+	c.writeLink(w, r, http.StatusCreated, result)
+}
+
+// writeLink answers with an invitation and its link, which cannot be read
+// again later.
+func (c *InvitationController) writeLink(w http.ResponseWriter, r *http.Request, status int, result *service.CreateInvitationResult) {
 	resp := invitationToJSON(result.Invitation)
 	resp["delivery"] = service.InvitationDeliveryLink
 	resp["raw_token"] = result.RawToken
 	resp["url"] = c.invitation.AcceptURL(result.RawToken, httputil.RequestBaseURL(r))
-	httputil.JSON(w, http.StatusCreated, resp)
+	httputil.JSON(w, status, resp)
+}
+
+// NewLink handles POST /admin/invitations/{id}/link and
+// POST /products/{productId}/invitations/{id}/link (DF-183).
+func (c *InvitationController) NewLink(w http.ResponseWriter, r *http.Request) {
+	result, err := c.invitation.NewLink(r.Context(), middleware.UserFromContext(r.Context()), r.PathValue("id"), r.PathValue("productId"))
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	c.writeLink(w, r, http.StatusOK, result)
+}
+
+// ListForProduct handles GET /products/{productId}/invitations: the pending
+// invitations to a product.
+func (c *InvitationController) ListForProduct(w http.ResponseWriter, r *http.Request) {
+	invitations, err := c.invitation.ListPending(r.Context(), middleware.UserFromContext(r.Context()), r.PathValue("productId"))
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeInvitations(w, invitations)
 }
 
 // invitationDelivery parses the requested delivery; empty means a link.
@@ -119,6 +151,53 @@ func invitationDelivery(v string) (string, bool) {
 		return service.InvitationDeliveryEmail, true
 	}
 	return "", false
+}
+
+// invitationChanged tells the invitation lists on the page to reload.
+const invitationChanged = "invitationChanged"
+
+// invitePage answers the invitation forms of the web UI, which look and work
+// the same for administrators and product owners (DF-183): the result appears
+// below the form, and the list of invitations reloads.
+func invitePage(w http.ResponseWriter, r *http.Request, invitations *service.InvitationService, email, productID, role string) {
+	delivery, ok := invitationDelivery(r.FormValue("delivery"))
+	if !ok {
+		renderInvite(w, r, patterns.FormError("Choose how to deliver the invitation."))
+		return
+	}
+	user := middleware.UserFromContext(r.Context())
+	if delivery == service.InvitationDeliveryEmail {
+		if _, err := invitations.Send(r.Context(), user, email, productID, role); err != nil {
+			renderInvite(w, r, patterns.FormError(invitationErrorText(err)))
+			return
+		}
+		w.Header().Set("HX-Trigger", invitationChanged)
+		renderInvite(w, r, patterns.InviteSent(strings.TrimSpace(email)))
+		return
+	}
+	result, err := invitations.Create(r.Context(), user, email, productID, role)
+	renderInviteLink(w, r, invitations, result, err, false)
+}
+
+// inviteNewLinkPage replaces the link of a pending invitation for the web UI.
+func inviteNewLinkPage(w http.ResponseWriter, r *http.Request, invitations *service.InvitationService, id, productID string) {
+	result, err := invitations.NewLink(r.Context(), middleware.UserFromContext(r.Context()), id, productID)
+	renderInviteLink(w, r, invitations, result, err, true)
+}
+
+func renderInviteLink(w http.ResponseWriter, r *http.Request, invitations *service.InvitationService, result *service.CreateInvitationResult, err error, replaced bool) {
+	if err != nil {
+		renderInvite(w, r, patterns.FormError(errorText(err)))
+		return
+	}
+	w.Header().Set("HX-Trigger", invitationChanged)
+	url := invitations.AcceptURL(result.RawToken, httputil.RequestBaseURL(r))
+	renderInvite(w, r, patterns.InviteLink(result.Invitation.Email, url, replaced))
+}
+
+func renderInvite(w http.ResponseWriter, r *http.Request, c templ.Component) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = c.Render(r.Context(), w)
 }
 
 // invitationErrorText is the message for a failed emailed invitation.
@@ -137,6 +216,10 @@ func (c *InvitationController) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	writeInvitations(w, invitations)
+}
+
+func writeInvitations(w http.ResponseWriter, invitations []*model.Invitation) {
 	items := make([]map[string]any, 0, len(invitations))
 	for _, inv := range invitations {
 		items = append(items, invitationToJSON(inv))

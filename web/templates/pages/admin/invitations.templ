@@ -4,11 +4,11 @@
 package admin
 
 import (
+	"wiekko.net/internal/model"
 	"wiekko.net/web/templates"
 	layout "wiekko.net/web/templates/layout"
 	"wiekko.net/web/templates/patterns"
 	"wiekko.net/web/templates/ui"
-	"wiekko.net/internal/model"
 )
 
 // InvitationsProps holds the data for the invitations page.
@@ -36,7 +36,7 @@ templ InvitationsPage(props InvitationsProps) {
 				@ui.CardHeader("New Invitation") {
 				}
 				@ui.CardBody() {
-					<form class="space-y-4" hx-post="/admin/invitations" hx-target="#invite-result" hx-swap="innerHTML">
+					@patterns.InviteForm("/admin/invitations", props.MailEnabled, nil) {
 						<div class="max-w-md">
 							@ui.TextInput(ui.InputProps{
 								ID:          "invite-email",
@@ -47,20 +47,18 @@ templ InvitationsPage(props InvitationsProps) {
 								Required:    true,
 							})
 						</div>
-						@patterns.InviteDelivery(props.MailEnabled)
-						@ui.Button(ui.ButtonProps{
-							Label:   "Send Invitation",
-							Variant: "primary",
-							Size:    "md",
-							Type:    "submit",
-						}) {
-							@ui.Icon("send", "sm")
-						}
-					</form>
-					<div id="invite-result" class="mt-3"></div>
+					}
 				}
 			}
-			<div id={ InvitationsTableID }>
+			// Reloads in its current view when an invitation was created or got a
+			// new link.
+			<div
+				id={ InvitationsTableID }
+				hx-get="/admin/invitations"
+				hx-trigger="invitationChanged from:body"
+				hx-include="this"
+				hx-disinherit="hx-include"
+			>
 				@InvitationsTableContent(props)
 			</div>
 		</div>
@@ -74,7 +72,7 @@ const InvitationsTableID = "invitations-table"
 // (UR-145).
 templ InvitationsTableContent(props InvitationsProps) {
 	{{ target := "#" + InvitationsTableID }}
-	@patterns.TableFrame(props.Frame(invitationsControls(), "invitations-count", len(props.Invitations), ui.EmptyState("mail", "No invitations", "Send an invitation to get started.", "", ""))) {
+	@patterns.TableFrame(props.Frame(invitationsControls(), "invitations-count", len(props.Invitations), ui.EmptyState("mail", "No invitations", "Invite someone to get started.", "", ""))) {
 		@ui.Table() {
 			@ui.TableHead() {
 				@ui.SortHeader("Email", "email", props.State, target)
@@ -124,16 +122,19 @@ templ invitationRow(inv *model.Invitation) {
 		}
 		@ui.TableCell() {
 			if inv.AcceptedAt == "" {
-				<button
-					type="button"
-					class="text-sm text-red-600 hover:text-red-500 dark:text-red-400 dark:hover:text-red-300"
-					hx-delete={ "/admin/invitations/" + inv.ID }
-					hx-target={ "#invitation-" + inv.ID }
-					hx-swap="delete"
-					{ ui.Confirm(ui.ConfirmDanger, "Revoke invitation", "Revoke", "Revoke the invitation for "+inv.Email+"? Its link stops working. This cannot be undone; you can send a new invitation instead.")... }
-				>
-					Revoke
-				</button>
+				<div class="flex items-center gap-4">
+					@patterns.InviteNewLink("/admin/invitations/"+inv.ID+"/link", inv.Email)
+					<button
+						type="button"
+						class="text-sm text-red-600 hover:text-red-500 dark:text-red-400 dark:hover:text-red-300"
+						hx-delete={ "/admin/invitations/" + inv.ID }
+						hx-target={ "#invitation-" + inv.ID }
+						hx-swap="delete"
+						{ ui.Confirm(ui.ConfirmDanger, "Revoke invitation", "Revoke", "Revoke the invitation for "+inv.Email+"? Its link stops working. This cannot be undone; you can send a new invitation instead.")... }
+					>
+						Revoke
+					</button>
+				</div>
 			}
 		}
 	</tr>
@@ -144,31 +145,5 @@ templ invitationStatusBadge(acceptedAt string) {
 		@ui.Badge("Accepted", "green")
 	} else {
 		@ui.Badge("Pending", "yellow")
-	}
-}
-
-// InviteSentResult confirms an invitation sent by email.
-templ InviteSentResult(email string) {
-	<div class="rounded-md bg-green-50 p-3 dark:bg-green-900/30">
-		<p class="text-sm font-medium text-green-800 dark:text-green-300">Invitation sent to { email }.</p>
-		<p class="mt-2 text-xs text-green-700 dark:text-green-400">
-			The link in the email works once and expires in 7 days.
-			<a href="/admin/invitations" class="underline">Reload page</a> to see the updated list.
-		</p>
-	</div>
-}
-
-// InviteResult renders the result of creating an invitation.
-templ InviteResult(errorMessage, inviteURL string, success bool) {
-	if success {
-		<div class="rounded-md bg-green-50 p-3 dark:bg-green-900/30">
-			<p class="text-sm font-medium text-green-800 dark:text-green-300">Invitation created! Share this link with the user:</p>
-			<code class="mt-1 block break-all rounded bg-green-100 px-2 py-1 text-xs text-green-900 dark:bg-green-900/50 dark:text-green-200">{ inviteURL }</code>
-			<p class="mt-2 text-xs text-green-700 dark:text-green-400">
-				<a href="/admin/invitations" class="underline">Reload page</a> to see the updated list.
-			</p>
-		</div>
-	} else {
-		<p class="text-sm text-red-600 dark:text-red-400">{ errorMessage }</p>
 	}
 }

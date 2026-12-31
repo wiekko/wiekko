@@ -92,7 +92,8 @@ func mountPages(mux *http.ServeMux, svc *service.Services, cookieSecure bool, ma
 	mux.Handle("POST /products/{id}/team/transfer", pageAuthed(http.HandlerFunc(productCtrl.TransferOwnership)))
 	mux.Handle("GET /products/{id}/team/search-users", pageAuthed(http.HandlerFunc(productCtrl.SearchUsers)))
 	mux.Handle("POST /products/{id}/team/invite", pageAuthed(http.HandlerFunc(productCtrl.InviteMember)))
-	mux.Handle("GET /products/{id}/team/invite-form", pageAuthed(http.HandlerFunc(productCtrl.InviteFormReset)))
+	mux.Handle("GET /products/{id}/team/invitations", pageAuthed(http.HandlerFunc(productCtrl.PendingInvitations)))
+	mux.Handle("POST /products/{id}/team/invitations/{invitationId}/link", pageAuthed(http.HandlerFunc(productCtrl.NewInvitationLink)))
 	mux.Handle("DELETE /products/{id}", pageAuthed(http.HandlerFunc(productCtrl.DeleteProduct)))
 	mux.Handle("GET /products/{id}/delete/confirm", pageAuthed(http.HandlerFunc(productCtrl.DeleteProductConfirm)))
 
@@ -534,6 +535,7 @@ func mountPages(mux *http.ServeMux, svc *service.Services, cookieSecure bool, ma
 	mux.Handle("PATCH /admin/settings", pageAdmin(http.HandlerFunc(adminCtrl.UpdateSetting)))
 	mux.Handle("GET /admin/invitations", pageAdmin(http.HandlerFunc(adminCtrl.Invitations)))
 	mux.Handle("POST /admin/invitations", pageAdmin(http.HandlerFunc(adminCtrl.CreateInvitation)))
+	mux.Handle("POST /admin/invitations/{id}/link", pageAdmin(http.HandlerFunc(adminCtrl.NewInvitationLink)))
 	mux.Handle("DELETE /admin/invitations/{id}", pageAdmin(http.HandlerFunc(adminCtrl.DeleteInvitation)))
 	mux.Handle("GET /admin/audit", pageAdmin(http.HandlerFunc(adminCtrl.Audit)))
 	mux.Handle("GET /admin/audit/export", pageAdmin(http.HandlerFunc(adminCtrl.AuditExport)))

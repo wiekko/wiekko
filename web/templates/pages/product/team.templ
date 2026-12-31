@@ -4,6 +4,8 @@
 package product
 
 import (
+	"time"
+
 	"wiekko.net/internal/model"
 	"wiekko.net/web/templates"
 	layout "wiekko.net/web/templates/layout"
@@ -49,6 +51,8 @@ type TeamProps struct {
 	IsOwner bool
 	// MailEnabled offers sending invitations by email.
 	MailEnabled bool
+	// Invitations are the pending ones, for owners and administrators.
+	Invitations []*model.Invitation
 	patterns.TableView
 }
 
@@ -72,7 +76,15 @@ templ TeamPage(props TeamProps) {
 			if props.IsOwnerOrAdmin {
 				<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
 					@AddMemberForm(props.Product.ID, "")
-					@InviteForm(props.Product.ID, "", props.MailEnabled)
+					@InviteForm(props.Product.ID, props.MailEnabled)
+				</div>
+				<div
+					id="pending-invitations"
+					class="empty:hidden"
+					hx-get={ "/products/" + props.Product.ID + "/team/invitations" }
+					hx-trigger="invitationChanged from:body"
+				>
+					@PendingInvitationsList(props.Product.ID, props.Invitations)
 				</div>
 			}
 			<div id={ TeamTableID }>
@@ -173,10 +185,10 @@ templ AddMemberForm(productID string, errMsg string) {
 					</div>
 					<div>
 						@ui.Select(ui.SelectProps{
-							ID:    "add-member-role",
-							Name:  "role",
-							Label: "Role",
-							Options: roleOptions(),
+							ID:       "add-member-role",
+							Name:     "role",
+							Label:    "Role",
+							Options:  roleOptions(),
 							Required: true,
 						})
 					</div>
@@ -243,10 +255,10 @@ templ AddMemberFormOOB(productID string, errMsg string) {
 					</div>
 					<div>
 						@ui.Select(ui.SelectProps{
-							ID:    "add-member-role",
-							Name:  "role",
-							Label: "Role",
-							Options: roleOptions(),
+							ID:       "add-member-role",
+							Name:     "role",
+							Label:    "Role",
+							Options:  roleOptions(),
 							Required: true,
 						})
 					</div>
@@ -284,166 +296,65 @@ templ UserSearchResults(results []UserSearchResult) {
 	}
 }
 
-// InviteForm renders the invite-by-email form card.
-templ InviteForm(productID string, errMsg string, mailEnabled bool) {
-	<div id="invite-form">
-		@ui.Card() {
-			@ui.CardHeader("Invite New User") {
-			}
-			@ui.CardBody() {
-				if errMsg != "" {
-					@patterns.FormError(errMsg)
-				}
-				<form
-					class="space-y-4"
-					hx-post={ "/products/" + productID + "/team/invite" }
-					hx-target="#invite-form"
-					hx-swap="outerHTML"
-					{ ui.ConfirmIf("role", model.RoleOwner, ui.ConfirmNeutral, "Invite product owner", "Invite owner", "Invite this person as a product owner? "+ownerRights)... }
-				>
-					@ui.TextInput(ui.InputProps{
-						ID:          "invite-email",
-						Name:        "email",
-						Label:       "Email Address",
-						Type:        "email",
-						Placeholder: "user@example.com",
-						Required:    true,
-					})
-					@ui.Select(ui.SelectProps{
-						ID:    "invite-role",
-						Name:  "role",
-						Label: "Role",
-						Options: roleOptions(),
-						Required: true,
-					})
-					@patterns.InviteDelivery(mailEnabled)
-					@ui.Button(ui.ButtonProps{
-						Label:   "Send Invitation",
-						Variant: "secondary",
-						Size:    "md",
-						Type:    "submit",
-					}) {
-						@ui.Icon("mail", "sm")
-					}
-				</form>
+// InviteForm renders the card that invites someone without an account.
+templ InviteForm(productID string, mailEnabled bool) {
+	@ui.Card() {
+		@ui.CardHeader("Invite New User") {
+		}
+		@ui.CardBody() {
+			@patterns.InviteForm("/products/"+productID+"/team/invite", mailEnabled,
+				ui.ConfirmIf("role", model.RoleOwner, ui.ConfirmNeutral, "Invite product owner", "Invite owner", "Invite this person as a product owner? "+ownerRights)) {
+				@ui.TextInput(ui.InputProps{
+					ID:          "invite-email",
+					Name:        "email",
+					Label:       "Email Address",
+					Type:        "email",
+					Placeholder: "user@example.com",
+					Required:    true,
+				})
+				@ui.Select(ui.SelectProps{
+					ID:       "invite-role",
+					Name:     "role",
+					Label:    "Role",
+					Options:  roleOptions(),
+					Required: true,
+				})
 			}
 		}
-	</div>
+	}
 }
 
-// InviteFormOOB renders the invite form with error as OOB swap.
-templ InviteFormOOB(productID string, errMsg string, mailEnabled bool) {
-	<div id="invite-form" hx-swap-oob="true">
+// PendingInvitationsList shows the invitations to the product that nobody has
+// accepted yet, or nothing. It reloads when one was created or got a new link.
+templ PendingInvitationsList(productID string, invitations []*model.Invitation) {
+	if len(invitations) > 0 {
 		@ui.Card() {
-			@ui.CardHeader("Invite New User") {
+			@ui.CardHeader("Pending Invitations") {
 			}
-			@ui.CardBody() {
-				if errMsg != "" {
-					@patterns.FormError(errMsg)
-				}
-				<form
-					class="space-y-4"
-					hx-post={ "/products/" + productID + "/team/invite" }
-					hx-target="#invite-form"
-					hx-swap="outerHTML"
-					{ ui.ConfirmIf("role", model.RoleOwner, ui.ConfirmNeutral, "Invite product owner", "Invite owner", "Invite this person as a product owner? "+ownerRights)... }
-				>
-					@ui.TextInput(ui.InputProps{
-						ID:          "invite-email",
-						Name:        "email",
-						Type:        "email",
-						Label:       "Email Address",
-						Placeholder: "user@example.com",
-						Required:    true,
-					})
-					@ui.Select(ui.SelectProps{
-						ID:    "invite-role",
-						Name:  "role",
-						Label: "Role",
-						Options: roleOptions(),
-						Required: true,
-					})
-					@patterns.InviteDelivery(mailEnabled)
-					@ui.Button(ui.ButtonProps{
-						Label:   "Send Invitation",
-						Variant: "secondary",
-						Size:    "md",
-						Type:    "submit",
-					}) {
-						@ui.Icon("mail", "sm")
-					}
-				</form>
-			}
-		}
-	</div>
-}
-
-// InviteEmailSentOOB confirms an invitation sent by email; the link went to
-// the invited address only.
-templ InviteEmailSentOOB(productID string, email string) {
-	<div id="invite-form" hx-swap-oob="true">
-		@ui.Card() {
-			@ui.CardHeader("Invite New User") {
-			}
-			@ui.CardBody() {
-				<div class="space-y-4">
-					<div class="rounded-md bg-emerald-50 p-4 dark:bg-emerald-900/30">
-						<div class="flex items-start gap-3">
-							<span class="text-emerald-500">
-								@ui.Icon("check-circle", "md")
-							</span>
-							<div>
-								<p class="text-sm font-medium text-emerald-700 dark:text-emerald-400">Invitation sent to { email }.</p>
-								<p class="mt-1 text-sm text-emerald-600 dark:text-emerald-400">The link in the email works once and expires in 7 days.</p>
-							</div>
+			<ul class="divide-y divide-gray-200 dark:divide-gray-700">
+				for _, inv := range invitations {
+					<li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-6 py-3 text-sm">
+						<div class="min-w-0">
+							<p class="font-medium break-all text-gray-900 dark:text-gray-100">{ inv.Email }</p>
+							<p class="text-gray-500 dark:text-gray-400">{ roleLabel(inv.Role) } · { invitationExpiry(inv) }</p>
 						</div>
-					</div>
-					@ui.Button(ui.ButtonProps{
-						Label:   "Invite Another",
-						Variant: "secondary",
-						Size:    "md",
-						HxGet:   "/products/" + productID + "/team/invite-form",
-						HxTarget: "#invite-form",
-						HxSwap:   "outerHTML",
-					})
-				</div>
-			}
+						@patterns.InviteNewLink("/products/"+productID+"/team/invitations/"+inv.ID+"/link", inv.Email)
+					</li>
+				}
+			</ul>
 		}
-	</div>
+	}
 }
 
-// InviteSuccessOOB renders a success message after sending an invitation.
-templ InviteSuccessOOB(productID string, inviteURL string) {
-	<div id="invite-form" hx-swap-oob="true">
-		@ui.Card() {
-			@ui.CardHeader("Invite New User") {
-			}
-			@ui.CardBody() {
-				<div class="space-y-4">
-					<div class="rounded-md bg-emerald-50 p-4 dark:bg-emerald-900/30">
-						<div class="flex items-start gap-3">
-							<span class="text-emerald-500">
-								@ui.Icon("check-circle", "md")
-							</span>
-							<div>
-								<p class="text-sm font-medium text-emerald-700 dark:text-emerald-400">Invitation created!</p>
-								<p class="mt-1 text-sm text-emerald-600 dark:text-emerald-400">Share this link with the user:</p>
-								<code class="mt-2 block break-all rounded bg-emerald-100 px-2 py-1 text-xs font-mono text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">{ inviteURL }</code>
-							</div>
-						</div>
-					</div>
-					@ui.Button(ui.ButtonProps{
-						Label:   "Invite Another",
-						Variant: "secondary",
-						Size:    "md",
-						HxGet:   "/products/" + productID + "/team/invite-form",
-						HxTarget: "#invite-form",
-						HxSwap:   "outerHTML",
-					})
-				</div>
-			}
-		}
-	</div>
+func invitationExpiry(inv *model.Invitation) string {
+	expires, err := time.Parse(time.RFC3339, inv.ExpiresAt)
+	if err != nil {
+		return ""
+	}
+	if time.Now().After(expires) {
+		return "link expired on " + expires.Format(time.DateOnly)
+	}
+	return "link expires on " + expires.Format(time.DateOnly)
 }
 
 // MemberTableBody renders all member rows.
@@ -589,6 +500,15 @@ templ DeleteProductConfirmation(productName, productID, csrfToken string) {
 
 // roleOptions lists the product roles. Owner comes last so that the forms,
 // which start with the first option, never grant it by default.
+func roleLabel(role string) string {
+	for _, o := range roleOptions() {
+		if o.Value == role {
+			return o.Label
+		}
+	}
+	return role
+}
+
 func roleOptions() []templates.SelectOption {
 	return []templates.SelectOption{
 		{Value: model.RoleDeveloper, Label: "Developer"},

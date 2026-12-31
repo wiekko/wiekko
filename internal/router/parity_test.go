@@ -55,6 +55,13 @@ func TestAPIParityEndpoints(t *testing.T) {
 			t.Errorf("invite with an unknown role: status %d", status)
 		}
 
+		// A pending invitation gets a new link (DF-183).
+		pending, err := e.svc.Invitation.ListPending(ctx, admin, pid)
+		must(err)
+		if status, body := call(http.MethodPost, "/invitations/"+pending[0].ID+"/link", ""); status != http.StatusOK || !strings.Contains(body, `"url"`) {
+			t.Fatalf("new invitation link: %d %s", status, body)
+		}
+
 		// Administrators create users (FR-182) and appoint each other (FR-181).
 		env := adminRoleEnv{e, t}
 		adminPAT, err := e.svc.PAT.Create(ctx, admin, service.CreatePATInput{Name: "admin", Grants: access.Grants{access.Admin: access.Write}, Password: goodPassword})

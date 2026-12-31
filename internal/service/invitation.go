@@ -5,6 +5,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -187,6 +188,51 @@ func (s *InvitationService) create(ctx context.Context, inviter *model.User, ema
 		return nil, fmt.Errorf("store invitation: %w", err)
 	}
 	return &CreateInvitationResult{RawToken: rawToken, Invitation: inv}, nil
+}
+
+// NewLink replaces the link of a pending invitation, e.g. because it was lost
+// or has expired (DF-183): the old link stops working and the expiry starts
+// over. It takes the same rights as creating the invitation. productID, if
+// given, is the product the invitation has to belong to.
+func (s *InvitationService) NewLink(ctx context.Context, actor *model.User, id, productID string) (*CreateInvitationResult, error) {
+	notFound := fmt.Errorf("%w: invitation", ErrNotFound)
+	if _, err := uuid.Parse(id); err != nil {
+		return nil, notFound
+	}
+	inv, err := s.invitations.GetByID(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, notFound
+	} else if err != nil {
+		return nil, err
+	}
+	if productID != "" && inv.ProductID != productID {
+		return nil, notFound
+	}
+	if _, err := s.authorize(ctx, actor, inv.Email, inv.ProductID, inv.Role); err != nil {
+		return nil, err
+	}
+	rawToken, err := generateToken(32)
+	if err != nil {
+		return nil, fmt.Errorf("generate token: %w", err)
+	}
+	inv.TokenHash = hashPATToken(rawToken)
+	inv.ExpiresAt = time.Now().UTC().Add(invitationTTL).Format(time.RFC3339)
+	if err := s.invitations.ReplaceToken(ctx, inv.ID, inv.TokenHash, inv.ExpiresAt); err != nil {
+		if errors.Is(err, store.ErrNotChanged) {
+			return nil, inputError(ErrInvitationAccepted)
+		}
+		return nil, fmt.Errorf("replace invitation link: %w", err)
+	}
+	return &CreateInvitationResult{RawToken: rawToken, Invitation: inv}, nil
+}
+
+// ListPending returns the invitations to a product that nobody has accepted
+// yet, for its owners.
+func (s *InvitationService) ListPending(ctx context.Context, user *model.User, productID string) ([]*model.Invitation, error) {
+	if _, err := s.authz.RequireRole(ctx, user, productID, model.RoleOwner); err != nil {
+		return nil, err
+	}
+	return s.invitations.ListPendingByProduct(ctx, productID)
 }
 
 // List returns all invitations.

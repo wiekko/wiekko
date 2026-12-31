@@ -115,6 +115,12 @@ or `definition_of_done`: linking the pair again with a `link_type` changes it, w
   emails are limited per inviter and per address (`429 TOO_MANY_ATTEMPTS`); if the email cannot be sent,
   the answer is `502 MAIL_NOT_SENT` and no invitation is left behind. `"delivery": "link"` is the
   default.
+- `GET /api/v1/products/{p}/invitations` (owner; `settings:read`) lists the product's pending invitations,
+  expired ones included. `POST /api/v1/products/{p}/invitations/{id}/link` (owner; `settings:write`)
+  replaces the link of one: the old link stops working, the expiry starts over, and the answer carries the
+  new `url`. Administrators do the same for any invitation with
+  `POST /api/v1/admin/invitations/{id}/link` (`admin:write`). An invitation that was accepted gets no new
+  link (`400 REQUEST_FAILED`).
 - `POST /api/v1/products/{p}/statuses/split` (owner; `settings:write`) gives defects a status set of
   their own. It cannot be undone.
 - `POST /api/v1/products/{p}/campaigns/{id}/test-cases` with `{"test_case_ids": […]}` and

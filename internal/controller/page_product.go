@@ -14,7 +14,6 @@ import (
 
 	"github.com/a-h/templ"
 
-	"wiekko.net/internal/httputil"
 	"wiekko.net/internal/middleware"
 	"wiekko.net/internal/model"
 	"wiekko.net/internal/service"
@@ -1083,47 +1082,29 @@ func (c *PageProductController) SearchUsers(w http.ResponseWriter, r *http.Reque
 
 // InviteMember handles POST /products/{id}/team/invite.
 func (c *PageProductController) InviteMember(w http.ResponseWriter, r *http.Request) {
-	user := middleware.UserFromContext(r.Context())
-	productID := r.PathValue("id")
-	mailEnabled := c.invitation.MailEnabled()
-
-	email := r.FormValue("email")
 	role := r.FormValue("role")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-
-	if email == "" || role == "" {
-		_ = productpage.InviteFormOOB(productID, "Email and role are required.", mailEnabled).Render(r.Context(), w)
+	if role == "" {
+		renderInvite(w, r, patterns.FormError("Choose a role for the invited person."))
 		return
 	}
-	delivery, ok := invitationDelivery(r.FormValue("delivery"))
-	if !ok {
-		_ = productpage.InviteFormOOB(productID, "Choose how to deliver the invitation.", mailEnabled).Render(r.Context(), w)
-		return
-	}
-
-	if delivery == service.InvitationDeliveryEmail {
-		if _, err := c.invitation.Send(r.Context(), user, email, productID, role); err != nil {
-			_ = productpage.InviteFormOOB(productID, invitationErrorText(err), mailEnabled).Render(r.Context(), w)
-			return
-		}
-		_ = productpage.InviteEmailSentOOB(productID, strings.TrimSpace(email)).Render(r.Context(), w)
-		return
-	}
-
-	result, err := c.invitation.Create(r.Context(), user, email, productID, role)
-	if err != nil {
-		_ = productpage.InviteFormOOB(productID, errorText(err), mailEnabled).Render(r.Context(), w)
-		return
-	}
-	inviteURL := c.invitation.AcceptURL(result.RawToken, httputil.RequestBaseURL(r))
-	_ = productpage.InviteSuccessOOB(productID, inviteURL).Render(r.Context(), w)
+	invitePage(w, r, c.invitation, r.FormValue("email"), r.PathValue("id"), role)
 }
 
-// InviteFormReset handles GET /products/{id}/team/invite-form (resets the invite form).
-func (c *PageProductController) InviteFormReset(w http.ResponseWriter, r *http.Request) {
+// NewInvitationLink handles POST /products/{id}/team/invitations/{invitationId}/link.
+func (c *PageProductController) NewInvitationLink(w http.ResponseWriter, r *http.Request) {
+	inviteNewLinkPage(w, r, c.invitation, r.PathValue("invitationId"), r.PathValue("id"))
+}
+
+// PendingInvitations handles GET /products/{id}/team/invitations, the list of
+// pending invitations on the team page.
+func (c *PageProductController) PendingInvitations(w http.ResponseWriter, r *http.Request) {
 	productID := r.PathValue("id")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_ = productpage.InviteForm(productID, "", c.invitation.MailEnabled()).Render(r.Context(), w)
+	pending, err := c.invitation.ListPending(r.Context(), middleware.UserFromContext(r.Context()), productID)
+	if err != nil {
+		http.Error(w, errorText(err), http.StatusForbidden)
+		return
+	}
+	renderInvite(w, r, productpage.PendingInvitationsList(productID, pending))
 }
 
 // DeleteProduct handles DELETE /products/{id}.

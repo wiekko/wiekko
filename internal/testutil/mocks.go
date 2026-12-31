@@ -147,7 +147,10 @@ func (m *MockSettingStore) GetAll(ctx context.Context) (map[string]string, error
 type MockInvitationStore struct {
 	CreateFunc         func(ctx context.Context, inv *model.Invitation) error
 	GetByTokenHashFunc func(ctx context.Context, hash string) (*model.Invitation, error)
+	GetByIDFunc        func(ctx context.Context, id string) (*model.Invitation, error)
 	ListFunc           func(ctx context.Context) ([]*model.Invitation, error)
+	ListPendingFunc    func(ctx context.Context, productID string) ([]*model.Invitation, error)
+	ReplaceTokenFunc   func(ctx context.Context, id, tokenHash, expiresAt string) error
 	DeleteFunc         func(ctx context.Context, id string) error
 	MarkAcceptedFunc   func(ctx context.Context, id, acceptedAt string) error
 }
@@ -160,6 +163,15 @@ func (m *MockInvitationStore) GetByTokenHash(ctx context.Context, hash string) (
 }
 func (m *MockInvitationStore) List(ctx context.Context) ([]*model.Invitation, error) {
 	return m.ListFunc(ctx)
+}
+func (m *MockInvitationStore) GetByID(ctx context.Context, id string) (*model.Invitation, error) {
+	return m.GetByIDFunc(ctx, id)
+}
+func (m *MockInvitationStore) ListPendingByProduct(ctx context.Context, productID string) ([]*model.Invitation, error) {
+	return m.ListPendingFunc(ctx, productID)
+}
+func (m *MockInvitationStore) ReplaceToken(ctx context.Context, id, tokenHash, expiresAt string) error {
+	return m.ReplaceTokenFunc(ctx, id, tokenHash, expiresAt)
 }
 func (m *MockInvitationStore) Delete(ctx context.Context, id string) error {
 	return m.DeleteFunc(ctx, id)

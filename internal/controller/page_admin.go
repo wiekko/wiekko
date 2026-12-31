@@ -7,9 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strings"
 
-	"wiekko.net/internal/httputil"
 	"wiekko.net/internal/middleware"
 	"wiekko.net/internal/model"
 	"wiekko.net/internal/service"
@@ -336,34 +334,12 @@ func (c *PageAdminController) UpdateSetting(w http.ResponseWriter, r *http.Reque
 
 // CreateInvitation handles POST /admin/invitations.
 func (c *PageAdminController) CreateInvitation(w http.ResponseWriter, r *http.Request) {
-	currentUser := middleware.UserFromContext(r.Context())
-	email := r.FormValue("email")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if email == "" {
-		_ = admin.InviteResult("Email is required.", "", false).Render(r.Context(), w)
-		return
-	}
-	delivery, ok := invitationDelivery(r.FormValue("delivery"))
-	if !ok {
-		_ = admin.InviteResult("Choose how to deliver the invitation.", "", false).Render(r.Context(), w)
-		return
-	}
+	invitePage(w, r, c.invitation, r.FormValue("email"), "", "")
+}
 
-	if delivery == service.InvitationDeliveryEmail {
-		if _, err := c.invitation.Send(r.Context(), currentUser, email, "", ""); err != nil {
-			_ = admin.InviteResult(invitationErrorText(err), "", false).Render(r.Context(), w)
-			return
-		}
-		_ = admin.InviteSentResult(strings.TrimSpace(email)).Render(r.Context(), w)
-		return
-	}
-
-	result, err := c.invitation.Create(r.Context(), currentUser, email, "", "")
-	if err != nil {
-		_ = admin.InviteResult(errorText(err), "", false).Render(r.Context(), w)
-		return
-	}
-	_ = admin.InviteResult("", c.invitation.AcceptURL(result.RawToken, httputil.RequestBaseURL(r)), true).Render(r.Context(), w)
+// NewInvitationLink handles POST /admin/invitations/{id}/link.
+func (c *PageAdminController) NewInvitationLink(w http.ResponseWriter, r *http.Request) {
+	inviteNewLinkPage(w, r, c.invitation, r.PathValue("id"), "")
 }
 
 // DeleteInvitation handles DELETE /admin/invitations/{id}.
