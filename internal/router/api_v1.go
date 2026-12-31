@@ -101,6 +101,8 @@ func mountAPIv1(mux *http.ServeMux, svc *service.Services, cookieSecure bool) ma
 	api.admin("GET /admin/users/{id}", need(access.R(access.Admin)), http.HandlerFunc(adminCtrl.GetUser))
 	api.admin("POST /admin/users/{id}/lock", need(access.W(access.Admin)), csrf(http.HandlerFunc(adminCtrl.LockUser)))
 	api.admin("POST /admin/users/{id}/unlock", need(access.W(access.Admin)), csrf(http.HandlerFunc(adminCtrl.UnlockUser)))
+	api.admin("POST /admin/users/{id}/grant-admin", need(access.W(access.Admin)), csrf(http.HandlerFunc(adminCtrl.GrantAdmin)))
+	api.admin("POST /admin/users/{id}/withdraw-admin", need(access.W(access.Admin)), csrf(http.HandlerFunc(adminCtrl.WithdrawAdmin)))
 	api.admin("POST /admin/users/{id}/password", need(access.W(access.Admin)), csrf(http.HandlerFunc(adminCtrl.SetPassword)))
 	api.admin("POST /admin/users/{id}/approve", need(access.W(access.Admin)), csrf(http.HandlerFunc(adminCtrl.ApproveUser)))
 	api.admin("DELETE /admin/users/{id}/totp", need(access.W(access.Admin)), csrf(http.HandlerFunc(totpCtrl.AdminReset)))

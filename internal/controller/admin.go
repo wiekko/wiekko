@@ -4,6 +4,7 @@
 package controller
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 
@@ -103,6 +104,44 @@ func (c *AdminController) UnlockUser(w http.ResponseWriter, r *http.Request) {
 	}
 	logAdminAction(r, "unlock user", userID)
 	httputil.JSON(w, http.StatusOK, map[string]string{"status": "unlocked"})
+}
+
+// GrantAdmin handles POST /admin/users/{id}/grant-admin (FR-181).
+func (c *AdminController) GrantAdmin(w http.ResponseWriter, r *http.Request) {
+	c.setAdmin(w, r, true)
+}
+
+// WithdrawAdmin handles POST /admin/users/{id}/withdraw-admin (FR-181).
+func (c *AdminController) WithdrawAdmin(w http.ResponseWriter, r *http.Request) {
+	c.setAdmin(w, r, false)
+}
+
+func (c *AdminController) setAdmin(w http.ResponseWriter, r *http.Request, isAdmin bool) {
+	userID := r.PathValue("id")
+	changed, err := c.user.AdminSetAdmin(r.Context(), middleware.UserFromContext(r.Context()), userID, isAdmin)
+	switch {
+	case errors.Is(err, service.ErrNotFound):
+		httputil.Error(w, http.StatusNotFound, "NOT_FOUND", "User not found")
+		return
+	case errors.Is(err, service.ErrForbidden):
+		httputil.Error(w, http.StatusForbidden, "FORBIDDEN", errorText(err))
+		return
+	case err != nil:
+		writeAccountError(w, "ADMIN_CHANGE_FAILED", err)
+		return
+	}
+	if changed {
+		logAdminAction(r, adminRoleAction(isAdmin), userID)
+	}
+	httputil.JSON(w, http.StatusOK, map[string]any{"is_admin": isAdmin, "changed": changed})
+}
+
+// adminRoleAction names a change of the administrator role in the server log.
+func adminRoleAction(isAdmin bool) string {
+	if isAdmin {
+		return "grant administrator role"
+	}
+	return "withdraw administrator role"
 }
 
 // SetPassword handles POST /admin/users/{id}/password.

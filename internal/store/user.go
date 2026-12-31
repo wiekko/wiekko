@@ -27,8 +27,13 @@ type UserStore interface {
 	GetByID(ctx context.Context, id string) (*model.User, error)
 	GetByUsername(ctx context.Context, username string) (*model.User, error)
 	GetByEmail(ctx context.Context, email string) (*model.User, error)
+	// Update stores the username and personal data. The administrator role and
+	// the status have methods of their own: written from a copy read earlier,
+	// a profile change could undo a withdrawal or a lock made meanwhile.
 	Update(ctx context.Context, user *model.User) error
 	UpdateStatus(ctx context.Context, id, status string) error
+	// UpdateAdmin grants or withdraws the administrator role.
+	UpdateAdmin(ctx context.Context, id string, isAdmin bool) error
 	UpdatePassword(ctx context.Context, id, hash string) error
 	Delete(ctx context.Context, id string) error
 	List(ctx context.Context, filter UserFilter) ([]*model.User, error)
@@ -113,8 +118,8 @@ func (s *userStore) Update(ctx context.Context, user *model.User) error {
 	defer func() { _ = tx.Rollback() }()
 
 	_, err = tx.ExecContext(ctx,
-		`UPDATE users SET username = ?, is_admin = ?, status = ?, updated_at = ? WHERE id = ?`,
-		user.Username, user.IsAdmin, user.Status, user.UpdatedAt, user.ID,
+		`UPDATE users SET username = ?, updated_at = ? WHERE id = ?`,
+		user.Username, user.UpdatedAt, user.ID,
 	)
 	if err != nil {
 		return fmt.Errorf("user update: update user: %w", err)
@@ -129,6 +134,11 @@ func (s *userStore) Update(ctx context.Context, user *model.User) error {
 
 func (s *userStore) UpdateStatus(ctx context.Context, id, status string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE users SET status = ?, updated_at = ? WHERE id = ?`, status, Now(), id)
+	return err
+}
+
+func (s *userStore) UpdateAdmin(ctx context.Context, id string, isAdmin bool) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET is_admin = ?, updated_at = ? WHERE id = ?`, isAdmin, Now(), id)
 	return err
 }
 

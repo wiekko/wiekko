@@ -521,6 +521,8 @@ func mountPages(mux *http.ServeMux, svc *service.Services, cookieSecure bool, ma
 	mux.Handle("POST /admin/users/{id}/approve", pageAdmin(http.HandlerFunc(adminCtrl.ApproveUser)))
 	mux.Handle("POST /admin/users/{id}/lock", pageAdmin(http.HandlerFunc(adminCtrl.LockUser)))
 	mux.Handle("POST /admin/users/{id}/unlock", pageAdmin(http.HandlerFunc(adminCtrl.UnlockUser)))
+	mux.Handle("POST /admin/users/{id}/grant-admin", pageAdmin(http.HandlerFunc(adminCtrl.GrantAdmin)))
+	mux.Handle("POST /admin/users/{id}/withdraw-admin", pageAdmin(http.HandlerFunc(adminCtrl.WithdrawAdmin)))
 	mux.Handle("POST /admin/users/{id}/password", pageAdmin(http.HandlerFunc(adminCtrl.SetPassword)))
 	mux.Handle("POST /admin/users/{id}/2fa/reset", pageAdmin(middleware.CSRF(http.HandlerFunc(adminCtrl.ResetTwoFactor))))
 	mux.Handle("DELETE /admin/users/{id}", pageAdmin(http.HandlerFunc(adminCtrl.DeleteUser)))

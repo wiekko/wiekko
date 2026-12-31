@@ -144,4 +144,4 @@ can do:
 | **Viewer** | Read everything, change nothing |
 
 **Administrators** manage the whole installation (users and instance settings) and can act in every
-product.
+product. There can be several; administrators appoint each other.

@@ -54,12 +54,13 @@ var auditEntityTypes = []string{
 	"product", "component", "capability", "requirement", "task", "constraint",
 	"document", "defect", "test_case", "testing_campaign", "milestone", "sprint",
 	"category", "status", "pyramid_level", "runtime_environment", "comment", "attachment",
+	service.AuditEntityUser,
 }
 
 // auditActions lists the actions the trail records, for the filter.
 var auditActions = []string{
 	"create", "update", "delete", "link", "unlink", "restore", "start", "close", "reopen",
-	"split_statuses", "purge_audit",
+	"split_statuses", "purge_audit", service.AuditActionGrantAdmin, service.AuditActionWithdrawAdmin,
 }
 
 // writeAuditExport streams the entries matching the request's filter as

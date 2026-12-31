@@ -44,7 +44,7 @@ func (c *PageAdminController) GetUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	soleOwnerOf, err := c.user.SoleOwnerProducts(r.Context(), targetID)
+	actions, err := c.userActions(r, target, currentUser)
 	if err != nil {
 		http.Error(w, errorText(err), http.StatusInternalServerError)
 		return
@@ -58,9 +58,8 @@ func (c *PageAdminController) GetUser(w http.ResponseWriter, r *http.Request) {
 		},
 		DisplayName: currentUser.DisplayName,
 		IsAdmin:     currentUser.IsAdmin,
-		IsSelf:      currentUser.ID == target.ID,
 		Target:      target,
-		SoleOwnerOf: soleOwnerOf,
+		Actions:     actions,
 	}).Render(r.Context(), w)
 }
 
@@ -111,6 +110,38 @@ func (c *PageAdminController) UnlockUser(w http.ResponseWriter, r *http.Request)
 	c.renderActionsCard(w, r, targetID, currentUser, "")
 }
 
+// GrantAdmin handles POST /admin/users/{id}/grant-admin (FR-181).
+func (c *PageAdminController) GrantAdmin(w http.ResponseWriter, r *http.Request) {
+	c.setAdmin(w, r, true)
+}
+
+// WithdrawAdmin handles POST /admin/users/{id}/withdraw-admin (FR-181).
+func (c *PageAdminController) WithdrawAdmin(w http.ResponseWriter, r *http.Request) {
+	c.setAdmin(w, r, false)
+}
+
+func (c *PageAdminController) setAdmin(w http.ResponseWriter, r *http.Request, isAdmin bool) {
+	currentUser := middleware.UserFromContext(r.Context())
+	targetID := r.PathValue("id")
+
+	changed, err := c.user.AdminSetAdmin(r.Context(), currentUser, targetID, isAdmin)
+	if err != nil {
+		c.renderActionsCard(w, r, targetID, currentUser, errorText(err))
+		return
+	}
+	if changed {
+		logAdminAction(r, adminRoleAction(isAdmin), targetID)
+	}
+	if !isAdmin && targetID == currentUser.ID {
+		// This page is closed to them from now on.
+		w.Header().Set("HX-Redirect", "/")
+	} else {
+		// The badge in the page header changes along with the actions.
+		w.Header().Set("HX-Refresh", "true")
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
 // SetPassword handles POST /admin/users/{id}/password.
 func (c *PageAdminController) SetPassword(w http.ResponseWriter, r *http.Request) {
 	targetID := r.PathValue("id")
@@ -144,7 +175,7 @@ func (c *PageAdminController) ResetTwoFactor(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	slog.Warn("two-factor authentication reset by administrator", "user_id", targetID, "admin_id", currentUser.ID)
-	c.renderActionsCard(w, r, targetID, currentUser, "Two-factor authentication has been reset.")
+	c.renderActionsCardWith(w, r, targetID, currentUser, "Two-factor authentication has been reset.", "")
 }
 
 // DeleteUser handles DELETE /admin/users/{id}.
@@ -167,22 +198,39 @@ func (c *PageAdminController) DeleteUser(w http.ResponseWriter, r *http.Request)
 	w.WriteHeader(http.StatusOK)
 }
 
-// renderActionsCard re-fetches the target user and renders the actions card fragment.
-func (c *PageAdminController) renderActionsCard(w http.ResponseWriter, r *http.Request, targetID string, currentUser *model.User, feedback string) {
+// renderActionsCard re-fetches the target user and renders the actions card
+// fragment, with the error that kept an action from working, if any.
+func (c *PageAdminController) renderActionsCard(w http.ResponseWriter, r *http.Request, targetID string, currentUser *model.User, errMsg string) {
+	c.renderActionsCardWith(w, r, targetID, currentUser, "", errMsg)
+}
+
+func (c *PageAdminController) renderActionsCardWith(w http.ResponseWriter, r *http.Request, targetID string, currentUser *model.User, notice, errMsg string) {
 	target, err := c.user.GetByID(r.Context(), targetID)
 	if err != nil {
 		http.Error(w, errorText(err), http.StatusInternalServerError)
 		return
 	}
 
-	soleOwnerOf, err := c.user.SoleOwnerProducts(r.Context(), targetID)
+	actions, err := c.userActions(r, target, currentUser)
 	if err != nil {
 		http.Error(w, errorText(err), http.StatusInternalServerError)
 		return
 	}
+	actions.Notice, actions.Error = notice, errMsg
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_ = admin.ActionsCard(target, currentUser.ID == target.ID, soleOwnerOf, feedback).Render(r.Context(), w)
+	_ = admin.ActionsCard(actions).Render(r.Context(), w)
+}
+
+// userActions collects what decides which actions the user page offers.
+func (c *PageAdminController) userActions(r *http.Request, target, currentUser *model.User) (admin.ActionsProps, error) {
+	props := admin.ActionsProps{Target: target, IsSelf: currentUser.ID == target.ID}
+	var err error
+	if props.SoleOwnerOf, err = c.user.SoleOwnerProducts(r.Context(), target.ID); err != nil {
+		return props, err
+	}
+	props.LastAdmin, err = c.user.IsLastAdmin(r.Context(), target)
+	return props, err
 }
 
 // Settings renders GET /admin/settings.

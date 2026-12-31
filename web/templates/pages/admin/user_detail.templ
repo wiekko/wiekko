@@ -6,10 +6,10 @@ package admin
 import (
 	"strings"
 
+	"wiekko.net/internal/model"
 	"wiekko.net/web/templates"
 	layout "wiekko.net/web/templates/layout"
 	"wiekko.net/web/templates/ui"
-	"wiekko.net/internal/model"
 )
 
 // UserDetailProps holds the data for the user detail page.
@@ -17,10 +17,21 @@ type UserDetailProps struct {
 	Meta        templates.PageMeta
 	DisplayName string
 	IsAdmin     bool
-	IsSelf      bool
 	Target      *model.User
+	Actions     ActionsProps
+}
+
+// ActionsProps holds the data for the actions card of the user detail page.
+type ActionsProps struct {
+	Target *model.User
+	IsSelf bool
+	// LastAdmin: the target is the only active administrator, whose role
+	// cannot be withdrawn (FR-181).
+	LastAdmin bool
 	// SoleOwnerOf lists the products without another active owner (DF-14).
 	SoleOwnerOf []*model.Product
+	// Notice and Error report the outcome of the last action.
+	Notice, Error string
 }
 
 templ UserDetailPage(props UserDetailProps) {
@@ -68,7 +79,7 @@ templ UserDetailPage(props UserDetailProps) {
 				}
 			}
 			<!-- Actions -->
-			@ActionsCard(props.Target, props.IsSelf, props.SoleOwnerOf, "")
+			@ActionsCard(props.Actions)
 		</div>
 		<!-- Password reset modal -->
 		<div id="password-modal" class="hidden relative z-50">
@@ -85,14 +96,21 @@ templ UserDetailPage(props UserDetailProps) {
 }
 
 // ActionsCard renders the admin action buttons. Returned as fragment after state changes.
-templ ActionsCard(target *model.User, isSelf bool, soleOwnerOf []*model.Product, feedback string) {
+templ ActionsCard(props ActionsProps) {
+	{{ target, isSelf, soleOwnerOf := props.Target, props.IsSelf, props.SoleOwnerOf }}
 	<div id="actions-card">
 		@ui.Card() {
 			@ui.CardHeader("Actions") {
 			}
 			@ui.CardBody() {
-				if feedback != "" {
-					<p class="mb-3 text-sm text-emerald-700 dark:text-emerald-400">{ feedback }</p>
+				if props.Notice != "" {
+					<p class="mb-3 text-sm text-emerald-700 dark:text-emerald-400" role="status">{ props.Notice }</p>
+				}
+				if props.Error != "" {
+					<p class="mb-3 text-sm text-red-600 dark:text-red-400" role="alert">{ props.Error }</p>
+				}
+				if props.LastAdmin {
+					<p class="mb-4 text-sm text-gray-500 dark:text-gray-400">This is the only active administrator, so the role cannot be withdrawn. Make another user an administrator to have a deputy.</p>
 				}
 				if len(soleOwnerOf) > 0 {
 					<div class="mb-4 rounded-md bg-amber-50 p-4 text-sm text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
@@ -113,33 +131,39 @@ templ ActionsCard(target *model.User, isSelf bool, soleOwnerOf []*model.Product,
 				<div class="flex flex-wrap gap-3">
 					if target.Status == "pending_approval" {
 						@ui.Button(ui.ButtonProps{
-							Label:   "Approve",
-							Variant: "primary",
-							Size:    "md",
-							HxPost:  "/admin/users/" + target.ID + "/approve",
+							Label:    "Approve",
+							Variant:  "primary",
+							Size:     "md",
+							HxPost:   "/admin/users/" + target.ID + "/approve",
 							HxTarget: "#actions-card",
-							HxSwap: "outerHTML",
+							HxSwap:   "outerHTML",
 						})
 					}
 					if target.Status == "active" && !isSelf {
 						@ui.Button(ui.ButtonProps{
-							Label:   "Lock",
-							Variant: "secondary",
-							Size:    "md",
-							HxPost:  "/admin/users/" + target.ID + "/lock",
+							Label:    "Lock",
+							Variant:  "secondary",
+							Size:     "md",
+							HxPost:   "/admin/users/" + target.ID + "/lock",
 							HxTarget: "#actions-card",
-							HxSwap: "outerHTML",
+							HxSwap:   "outerHTML",
 						})
 					}
 					if target.Status == "locked" {
 						@ui.Button(ui.ButtonProps{
-							Label:   "Unlock",
-							Variant: "secondary",
-							Size:    "md",
-							HxPost:  "/admin/users/" + target.ID + "/unlock",
+							Label:    "Unlock",
+							Variant:  "secondary",
+							Size:     "md",
+							HxPost:   "/admin/users/" + target.ID + "/unlock",
 							HxTarget: "#actions-card",
-							HxSwap: "outerHTML",
+							HxSwap:   "outerHTML",
 						})
+					}
+					if !target.IsAdmin && target.Status == model.UserStatusActive {
+						@adminRoleButton(target.ID, "grant-admin", "Make Administrator", ui.Confirm(ui.ConfirmNeutral, "Make administrator", "Make administrator", "Make "+target.Username+" an administrator? They get full access to all products, users and settings, and can make others administrators or withdraw the role, including yours."))
+					}
+					if target.IsAdmin && !props.LastAdmin {
+						@adminRoleButton(target.ID, "withdraw-admin", "Withdraw Administrator Role", ui.Confirm(ui.ConfirmNeutral, "Withdraw administrator role", "Withdraw role", withdrawAdminQuestion(target, isSelf)))
 					}
 					<button
 						type="button"
@@ -179,6 +203,28 @@ templ ActionsCard(target *model.User, isSelf bool, soleOwnerOf []*model.Product,
 			}
 		}
 	</div>
+}
+
+// adminRoleButton grants or withdraws the administrator role (FR-181).
+templ adminRoleButton(userID, action, label string, confirm templ.Attributes) {
+	<button
+		type="button"
+		class="inline-flex items-center gap-2 rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-700 ring-1 ring-gray-300 ring-inset hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-600 dark:hover:bg-gray-700 dark:focus:ring-offset-gray-900"
+		hx-post={ "/admin/users/" + userID + "/" + action }
+		hx-target="#actions-card"
+		hx-swap="outerHTML"
+		{ confirm... }
+	>
+		@ui.Icon("shield", "sm")
+		{ label }
+	</button>
+}
+
+func withdrawAdminQuestion(target *model.User, isSelf bool) string {
+	if isSelf {
+		return "Give up your own administrator role? You lose access to the administration and to all products you are not a member of, at once. Only another administrator can give the role back."
+	}
+	return "Withdraw the administrator role from " + target.Username + "? They lose access to the administration and to all products they are not a member of, at once. Their roles in products stay as they are."
 }
 
 // orphanWarning names the products that are left without an active owner when

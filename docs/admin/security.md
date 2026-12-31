@@ -121,6 +121,24 @@ could not reach you.
 
 Once users exist, both variables are ignored and can be removed.
 
+### Further administrators
+
+Appoint at least one deputy, so that the installation does not depend on a single account: if the only
+administrator loses access, the way back is a change in the database. On the user's page under
+`/admin/users`, choose **Make Administrator**; **Withdraw Administrator Role** takes the role back.
+
+- All administrators have the same rights: full access to all products, users and settings. They can also
+  withdraw the role from each other, including from whoever appointed them.
+- Only users with an active account can become administrators. Invitations cannot grant the role, since
+  whoever holds a forwarded link would get it. Invite the person, let them create their account, then
+  promote it.
+- A withdrawal takes effect at once, for open sessions and for access tokens with the `admin` scope. The
+  user's product roles stay as they are. Such a token works again if its owner is promoted again; revoke
+  it if that is not wanted.
+- If two-factor authentication is required for administrators, a promoted user without it is sent to the
+  setup page before anything else.
+- The last active administrator cannot give up the role.
+
 ## Accounts and sign-in
 
 - **Two-factor authentication:** users can set up TOTP on their profile page. It can be required in
@@ -150,9 +168,8 @@ Once users exist, both variables are ignored and can be removed.
   and a minimum length from 8 to 128 characters.
 - **The password is asked for again** before two things a session alone must not be enough for: deleting
   your own account, and creating an access token with the `account` or `admin` scope.
-- **The last administrator cannot be locked or deleted**, by anyone including themselves. There is no
-  setting to make a user an administrator yet; the first administrator is the only one unless you change
-  `is_admin` in the database.
+- **The last active administrator** cannot be locked, deleted or lose the role, by anyone including
+  themselves. See [Further administrators](#further-administrators) for appointing a deputy.
 - **A product's last active owner** cannot step down, leave the product or delete their own account until
   someone else is an owner. Owners whose account is locked or waiting for deletion do not count.
   Administrators can still lock or delete such an account: the user's page under `/admin/users` first
@@ -182,8 +199,9 @@ Once users exist, both variables are ignored and can be removed.
 ### Records of administrative actions
 
 Changes to a product's team (adding and removing members, changing roles, transferring ownership) are
-recorded in the product's audit trail. Administrator actions (approving, locking, unlocking and deleting
-users, setting passwords, resetting 2FA, changing instance settings) are written to the server log as
+recorded in the product's audit trail. Granting and withdrawing the administrator role is recorded in the
+audit trail under `/admin/audit` (type *user*). Administrator actions (these, as well as approving, locking,
+unlocking and deleting users, setting passwords, resetting 2FA, changing instance settings) are written to the server log as
 `administrator action` with the administrator's and the affected user's ID and the client address. Keep
 the log if you need to trace them later.
 

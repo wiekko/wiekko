@@ -66,6 +66,7 @@ func TestUserStoreRoundTrip(t *testing.T) {
 
 		alice.Username = "alice2"
 		alice.IsAdmin = false
+		alice.Status = model.UserStatusLocked
 		alice.Email = "a2@example.com"
 		alice.UpdatedAt = ts(time.Minute)
 		if err := s.Update(ctx, alice); err != nil {
@@ -75,8 +76,19 @@ func TestUserStoreRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatalf("get by new email: %v", err)
 		}
-		if got.Username != "alice2" || got.IsAdmin || got.UpdatedAt != alice.UpdatedAt {
+		if got.Username != "alice2" || got.UpdatedAt != alice.UpdatedAt {
 			t.Errorf("after update got %+v", got)
+		}
+		// Written from a copy read earlier, a profile change must not bring
+		// the role or the status along (FR-181).
+		if !got.IsAdmin || got.Status != model.UserStatusActive {
+			t.Errorf("update changed the role or the status: %+v", got)
+		}
+		if err := s.UpdateAdmin(ctx, alice.ID, false); err != nil {
+			t.Fatalf("withdraw administrator role: %v", err)
+		}
+		if got, err := s.GetByID(ctx, alice.ID); err != nil || got.IsAdmin {
+			t.Errorf("after withdrawing the role got %+v, %v", got, err)
 		}
 
 		if err := s.UpdateStatus(ctx, alice.ID, model.UserStatusPendingApproval); err != nil {

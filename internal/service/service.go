@@ -141,6 +141,7 @@ func NewWithMail(st *store.Store, provider auth.Provider, cfg *config.Config, bl
 		invitations:  st.Invitation,
 		products:     st.Product,
 		productRoles: st.ProductRole,
+		audit:        st.Audit,
 		provider:     provider,
 		regLimiter:   newAttemptLimiter(registrationMaxPerAddress, RegistrationWindow),
 	}

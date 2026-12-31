@@ -110,6 +110,12 @@ func (c *PageAdminController) Audit(w http.ResponseWriter, r *http.Request) {
 			OldValue:   e.OldValue,
 			NewValue:   e.NewValue,
 		}
+		if e.EntityType == service.AuditEntityUser {
+			row.EntityName = userName(names, e.EntityID)
+			if _, ok := names[e.EntityID]; ok {
+				row.EntityURL = "/admin/users/" + e.EntityID
+			}
+		}
 		if e.ProductID != "" {
 			row.Product = productNames[e.ProductID]
 			if row.Product == "" {

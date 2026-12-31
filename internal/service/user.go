@@ -33,6 +33,7 @@ type UserService struct {
 	invitations  store.InvitationStore
 	products     store.ProductStore
 	productRoles store.ProductRoleStore
+	audit        store.AuditStore
 	provider     auth.Provider
 
 	// regLimiter bounds account creation per client address; nil disables it.
@@ -413,10 +414,10 @@ func (s *UserService) endSessions(ctx context.Context, userID, keepSessionID str
 // ErrLastAdmin is returned when an action would leave the instance without an
 // active administrator. Nobody could then manage users or settings, and there
 // is no way back in short of editing the database.
-var ErrLastAdmin = errors.New("this is the only active administrator and cannot be locked or deleted")
+var ErrLastAdmin = errors.New("this is the only active administrator and cannot be locked, deleted or lose that role")
 
 // ensureNotLastAdmin refuses to take the last active administrator out of
-// service (by locking or deleting the account).
+// service (by locking or deleting the account, or withdrawing the role).
 func (s *UserService) ensureNotLastAdmin(ctx context.Context, targetID string) error {
 	// Inside the caller's transaction, the lock keeps two administrators from
 	// removing each other at the same time and leaving none.
@@ -427,19 +428,97 @@ func (s *UserService) ensureNotLastAdmin(ctx context.Context, targetID string) e
 	if err != nil {
 		return err
 	}
+	last, err := s.IsLastAdmin(ctx, target)
+	if err != nil {
+		return err
+	}
+	if last {
+		return ErrLastAdmin
+	}
+	return nil
+}
+
+// IsLastAdmin reports whether target is the only administrator with an active
+// account.
+func (s *UserService) IsLastAdmin(ctx context.Context, target *model.User) (bool, error) {
 	if !target.IsAdmin || target.Status != model.UserStatusActive {
-		return nil
+		return false, nil
 	}
 	active, err := s.users.List(ctx, store.UserFilter{Status: model.UserStatusActive})
 	if err != nil {
-		return fmt.Errorf("list administrators: %w", err)
+		return false, fmt.Errorf("list administrators: %w", err)
 	}
 	for _, u := range active {
-		if u.IsAdmin && u.ID != targetID {
-			return nil
+		if u.IsAdmin && u.ID != target.ID {
+			return false, nil
 		}
 	}
-	return ErrLastAdmin
+	return true, nil
+}
+
+// ErrAdminInactive is returned when an account that cannot sign in is to
+// become an administrator.
+var ErrAdminInactive = errors.New("only users with an active account can become administrators")
+
+// Audit actions for the administrator role (FR-181). The entries belong to no
+// product; their entity is the user whose role changed.
+const (
+	AuditEntityUser          = "user"
+	AuditActionGrantAdmin    = "grant_admin"
+	AuditActionWithdrawAdmin = "withdraw_admin"
+)
+
+// AdminSetAdmin makes a user an administrator or withdraws that role again
+// (FR-181), and records it in the audit trail. Administrators only. It reports
+// whether anything changed. Rights are read anew on every request, so a
+// withdrawal also ends the administrator rights of open sessions and tokens.
+func (s *UserService) AdminSetAdmin(ctx context.Context, actor *model.User, targetID string, isAdmin bool) (changed bool, err error) {
+	if err := requireAdmin(actor); err != nil {
+		return false, err
+	}
+	err = inTx(ctx, s.tx, func(ctx context.Context) error {
+		// Also taken by locking and deleting accounts, so that neither the
+		// status nor the number of administrators changes underneath.
+		if err := lock(ctx, s.tx, lockAdmins); err != nil {
+			return err
+		}
+		target, err := s.users.GetByID(ctx, targetID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: user", ErrNotFound)
+		} else if err != nil {
+			return err
+		}
+		if target.IsAdmin == isAdmin {
+			return nil
+		}
+		action := AuditActionGrantAdmin
+		if isAdmin {
+			if target.Status != model.UserStatusActive {
+				return ErrAdminInactive
+			}
+		} else {
+			action = AuditActionWithdrawAdmin
+			last, err := s.IsLastAdmin(ctx, target)
+			if err != nil {
+				return err
+			}
+			if last {
+				return ErrLastAdmin
+			}
+		}
+		if err := s.users.UpdateAdmin(ctx, targetID, isAdmin); err != nil {
+			return fmt.Errorf("change administrator role: %w", err)
+		}
+		changed = true
+		return s.audit.Create(ctx, &model.AuditEntry{
+			ID: uuid.New().String(), EntityType: AuditEntityUser, EntityID: targetID,
+			UserID: actor.ID, Action: action, CreatedAt: time.Now().UTC().Format(time.RFC3339),
+		})
+	})
+	if err != nil {
+		return false, err
+	}
+	return changed, nil
 }
 
 // SoleOwnerError is returned when users ask to delete their own account while

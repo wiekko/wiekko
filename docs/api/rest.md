@@ -266,6 +266,14 @@ you leave out stay as they are. This affects new notifications only.
 - `POST /api/v1/admin/users/{id}/lock` and `DELETE /api/v1/admin/users/{id}` (`admin:write`) go ahead
   regardless, and list the products left without an active owner in `products_without_owner`.
 
+### Administrator role
+
+- `POST /api/v1/admin/users/{id}/grant-admin` and `POST /api/v1/admin/users/{id}/withdraw-admin`
+  (`admin:write`) make a user an administrator and withdraw the role again. Both answer with
+  `{"is_admin": …, "changed": …}`; `changed` is `false` if the user already had, or did not have, the role.
+- Users without an active account cannot be promoted, and the last active administrator cannot lose the
+  role (`400 ADMIN_CHANGE_FAILED`). An unknown user is a `404 NOT_FOUND`.
+
 ### Audit trail (administrators)
 
 The audit trail of every product, including deleted ones, is open to administrators (`admin:read`,
@@ -281,3 +289,6 @@ purging `admin:write`). The filters `product_id`, `entity_type`, `user_id`, `act
 - `DELETE /api/v1/admin/audit/products/{productId}` purges the history of a deleted product and
   answers with `{"purged": n}`. A product that still exists keeps its history (`409 PRODUCT_EXISTS`).
   The purge itself is recorded as one entry with the action `purge_audit`.
+
+Changes of the administrator role are entries without a product: `entity_type` is `user`, `entity_id` the
+user concerned, and `action` is `grant_admin` or `withdraw_admin`.

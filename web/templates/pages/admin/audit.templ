@@ -23,6 +23,7 @@ type AuditRow struct {
 	ProductURL string // "" once the product is deleted
 	EntityType string
 	EntityID   string
+	EntityName string // shown instead of the ID if set (users)
 	EntityURL  string // "" when the item has no page or no longer exists
 	UserName   string
 	Action     string
@@ -220,7 +221,11 @@ templ auditRow(e AuditRow) {
 		}
 		@ui.TableCell() {
 			<span class="text-gray-500 dark:text-gray-400">{ e.EntityType }</span>
-			if e.EntityURL != "" {
+			if e.EntityName != "" && e.EntityURL != "" {
+				<a href={ templ.SafeURL(e.EntityURL) } class="ml-1 text-indigo-600 hover:underline dark:text-indigo-400">{ e.EntityName }</a>
+			} else if e.EntityName != "" {
+				<span class="ml-1 text-gray-500 dark:text-gray-400" title={ e.EntityID }>{ e.EntityName }</span>
+			} else if e.EntityURL != "" {
 				<a href={ templ.SafeURL(e.EntityURL) } class="ml-1 font-mono text-xs text-indigo-600 hover:underline dark:text-indigo-400">{ shortID(e.EntityID) }</a>
 			} else {
 				<span class="ml-1 font-mono text-xs text-gray-500 dark:text-gray-400" title={ e.EntityID }>{ shortID(e.EntityID) }</span>

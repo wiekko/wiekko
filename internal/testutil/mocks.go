@@ -22,6 +22,7 @@ type MockUserStore struct {
 	GetByEmailFunc      func(ctx context.Context, email string) (*model.User, error)
 	UpdateFunc          func(ctx context.Context, user *model.User) error
 	UpdateStatusFunc    func(ctx context.Context, id, status string) error
+	UpdateAdminFunc     func(ctx context.Context, id string, isAdmin bool) error
 	UpdatePasswordFunc  func(ctx context.Context, id, hash string) error
 	DeleteFunc          func(ctx context.Context, id string) error
 	ListFunc            func(ctx context.Context, filter store.UserFilter) ([]*model.User, error)
@@ -47,6 +48,9 @@ func (m *MockUserStore) Update(ctx context.Context, user *model.User) error {
 }
 func (m *MockUserStore) UpdateStatus(ctx context.Context, id, status string) error {
 	return m.UpdateStatusFunc(ctx, id, status)
+}
+func (m *MockUserStore) UpdateAdmin(ctx context.Context, id string, isAdmin bool) error {
+	return m.UpdateAdminFunc(ctx, id, isAdmin)
 }
 func (m *MockUserStore) UpdatePassword(ctx context.Context, id, hash string) error {
 	return m.UpdatePasswordFunc(ctx, id, hash)
