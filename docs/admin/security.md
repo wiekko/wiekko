@@ -59,8 +59,10 @@ make sure it does not replace these with weaker ones.
 ### Request limits
 
 Request bodies are capped at 1 MiB, attachment uploads at `WIEKKO_MAX_UPLOAD_BYTES` plus 1 MiB for the
-form around the file, and test run uploads at 32 MiB; larger requests get `413`. A request has to be
-received within 5 minutes and answered within 10.
+form around the file, test run uploads at 32 MiB, and [product imports](moving-products.md) at
+`WIEKKO_MAX_IMPORT_BYTES` plus 1 MiB; larger requests get `413`. A request has to be received within 5
+minutes and answered within 10. Product exports and imports may take longer, as long as data keeps
+flowing; the server checks the sender's rights before it accepts an import.
 
 ## The encryption key
 

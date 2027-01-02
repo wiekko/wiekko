@@ -33,7 +33,9 @@ func NewFS(dir string, maxBytes int64) (*FS, error) {
 	if err := os.MkdirAll(abs, 0o750); err != nil {
 		return nil, fmt.Errorf("create upload dir: %w", err)
 	}
-	return &FS{Root: abs, MaxBytes: maxBytes}, nil
+	f := &FS{Root: abs, MaxBytes: maxBytes}
+	f.sweepScratch()
+	return f, nil
 }
 
 // safeSegment rejects anything that could alter the path structure.

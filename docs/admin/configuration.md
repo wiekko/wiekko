@@ -77,6 +77,7 @@ passwords set from then on; existing passwords keep working.
 |---|---|---|---|---|
 | `WIEKKO_UPLOAD_DIR` | `--upload-dir` | `./uploads` | `/data/uploads` | Directory for uploaded attachments |
 | `WIEKKO_MAX_UPLOAD_BYTES` | `--max-upload-bytes` | `10485760` (10 MiB) | | Largest accepted attachment, in bytes |
+| `WIEKKO_MAX_IMPORT_BYTES` | `--max-import-bytes` | `2147483648` (2 GiB) | | Largest product an administrator can [import](moving-products.md), unpacked, in bytes |
 | `WIEKKO_ALLOWED_UPLOAD_TYPES` | `--allowed-upload-types` | empty: all types | | Comma-separated presets and/or file extensions |
 
 The presets are `images` (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`), `logs` (`.txt`, `.log`, `.json`,

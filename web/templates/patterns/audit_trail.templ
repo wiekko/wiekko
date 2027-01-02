@@ -75,6 +75,8 @@ func auditActionIcon(action string) string {
 		return "user-plus"
 	case "unassign":
 		return "user-minus"
+	case "import":
+		return "download"
 	case "transfer", "transfer_out":
 		return "arrow-right-left"
 	default:
@@ -111,6 +113,8 @@ func auditDescription(entry templates.AuditEntryView) string {
 		return "Transferred from another product, where this was " + entry.OldValue
 	case "transfer_out":
 		return "Transferred " + entry.OldValue + " to another product"
+	case "import":
+		return "Imported from another server"
 	case "link":
 		return "Linked a " + strings.ReplaceAll(entry.FieldName, "_", " ")
 	case "unlink":

@@ -18,7 +18,8 @@ import (
 // surface the CLI depends on; removing or changing surface needs /api/v2.
 //
 // Level 2 (v1.2): several defects per campaign result (defect_ids, FR-173).
-const APILevel = 2
+// Level 3 (v1.3): item transfers (FR-180), product export and import (FR-179).
+const APILevel = 3
 
 // source is the version recorded in the source tree. `just release vX.Y.Z`
 // writes "vX.Y.Z" for the tagged release commit and "vX.Y.Z+dev" for the

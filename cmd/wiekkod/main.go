@@ -166,6 +166,7 @@ func run() int {
 		CookieSecure:   cfg.CookieSecure,
 		DevMode:        cfg.DevMode,
 		MaxUploadBytes: cfg.MaxUploadBytes,
+		MaxImportBytes: cfg.MaxImportBytes,
 		TrustedProxies: cfg.TrustedProxies,
 		PublicURL:      cfg.PublicURL,
 		Legal:          templates.LegalLinks{ImprintURL: cfg.ImprintURL, PrivacyURL: cfg.PrivacyURL},

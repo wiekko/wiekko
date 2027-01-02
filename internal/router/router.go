@@ -4,9 +4,11 @@
 package router
 
 import (
+	"cmp"
 	"net/http"
 	"net/netip"
 
+	"wiekko.net/internal/config"
 	"wiekko.net/internal/controller"
 	"wiekko.net/internal/middleware"
 	"wiekko.net/internal/service"
@@ -22,6 +24,8 @@ type Options struct {
 	DevMode bool
 	// MaxUploadBytes is the largest accepted attachment.
 	MaxUploadBytes int64
+	// MaxImportBytes is the largest accepted product import (FR-179).
+	MaxImportBytes int64
 	// TrustedProxies are the addresses whose X-Forwarded-For header is
 	// believed (see middleware.ClientIP).
 	TrustedProxies []netip.Prefix
@@ -56,7 +60,7 @@ func New(svc *service.Services, opts Options) (http.Handler, error) {
 		middleware.Recovery,
 		middleware.SecurityHeaders(opts.CookieSecure),
 		crossOrigin,
-		middleware.LimitBody(opts.MaxUploadBytes),
+		middleware.LimitBody(opts.MaxUploadBytes, cmp.Or(opts.MaxImportBytes, config.DefaultMaxImportBytes)),
 		middleware.Authenticate(svc.Auth, svc.Auth),
 		// Before the 2FA rules: a password someone else knows is replaced first.
 		middleware.RequirePasswordChange,

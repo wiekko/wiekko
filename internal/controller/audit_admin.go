@@ -60,6 +60,7 @@ var auditEntityTypes = []string{
 // auditActions lists the actions the trail records, for the filter.
 var auditActions = []string{
 	"create", "update", "delete", "link", "unlink", "restore", "start", "close", "reopen",
+	service.AuditActionTransfer, service.AuditActionTransferOut, service.AuditActionImport,
 	"split_statuses", "purge_audit", service.AuditActionGrantAdmin, service.AuditActionWithdrawAdmin,
 	service.AuditActionConnectProvider, service.AuditActionDisconnectProvider,
 }

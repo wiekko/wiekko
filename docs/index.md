@@ -8,6 +8,7 @@ Deploying, configuring and running a Wiekko server.
 - [Configuration](admin/configuration.md): every environment variable and flag of `wiekkod`
 - [Security](admin/security.md): TLS, the encryption key, the first administrator, accounts and tokens
 - [Backup and restore](admin/backup.md): what to back up, SQLite and PostgreSQL, restoring, upgrades
+- [Moving a product](admin/moving-products.md): taking a complete product to another server
 
 ## Users
 

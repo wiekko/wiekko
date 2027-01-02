@@ -50,6 +50,7 @@ type Store struct {
 	Audit              AuditStore
 	Notification       NotificationStore
 	Transfer           TransferStore
+	ProductCopy        ProductCopyStore
 }
 
 // New creates a Store backed by the given database connection. dialect selects
@@ -93,5 +94,6 @@ func New(conn *sql.DB, dialect Dialect, keys *crypto.KeyRing) *Store {
 		Audit:              &auditStore{db: db},
 		Notification:       &notificationStore{db: db},
 		Transfer:           &transferStore{db: db},
+		ProductCopy:        &productCopyStore{db: db},
 	}
 }

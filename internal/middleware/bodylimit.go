@@ -23,6 +23,8 @@ const (
 	// output and failures a capped amount each, so this leaves room for large
 	// suites.
 	MaxTestRunBody = 32 << 20
+	// ImportPath is where an administrator sends an exported product (FR-179).
+	ImportPath = "/api/v1/admin/products/import"
 	// uploadEnvelope is the headroom for the multipart envelope around an
 	// attachment.
 	uploadEnvelope = 1 << 20
@@ -42,14 +44,14 @@ const (
 // *http.MaxBytesError, which the readers report as 413 (CSRF, DecodeJSON).
 //
 // The cap depends on the route: API attachment uploads get maxUploadBytes plus
-// the multipart envelope, test run uploads MaxTestRunBody, everything else
-// DefaultMaxBody. The web UI's attachment uploads are left to the upload
+// the multipart envelope, product imports likewise with maxImportBytes, test run
+// uploads MaxTestRunBody, everything else DefaultMaxBody. The web UI's attachment uploads are left to the upload
 // routes themselves (PageProductController.LimitUploadBody), which answer an
 // oversized upload inside the attachment panel rather than as an error page.
-func LimitBody(maxUploadBytes int64) func(http.Handler) http.Handler {
+func LimitBody(maxUploadBytes, maxImportBytes int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			limit := bodyLimit(r, maxUploadBytes)
+			limit := bodyLimit(r, maxUploadBytes, maxImportBytes)
 			if limit > 0 && r.Body != nil && r.Body != http.NoBody {
 				if r.ContentLength > limit {
 					if r.ContentLength <= maxDrainBytes {
@@ -76,7 +78,7 @@ type limitedBody struct {
 }
 
 // bodyLimit returns the cap for r's body, or 0 where the route caps it itself.
-func bodyLimit(r *http.Request, maxUploadBytes int64) int64 {
+func bodyLimit(r *http.Request, maxUploadBytes, maxImportBytes int64) int64 {
 	if r.Method != http.MethodPost {
 		return DefaultMaxBody
 	}
@@ -88,6 +90,8 @@ func bodyLimit(r *http.Request, maxUploadBytes int64) int64 {
 		return 0
 	case strings.HasSuffix(r.URL.Path, "/test-runs") && api:
 		return MaxTestRunBody
+	case r.URL.Path == ImportPath:
+		return maxImportBytes + uploadEnvelope
 	}
 	return DefaultMaxBody
 }

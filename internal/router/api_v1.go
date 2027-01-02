@@ -40,6 +40,7 @@ func mountAPIv1(mux *http.ServeMux, svc *service.Services, cookieSecure bool) ma
 	specCtrl := controller.NewSpecification(svc.Spec)
 	documentCtrl := controller.NewDocument(svc.Document)
 	transferCtrl := controller.NewTransfer(svc.Transfer)
+	copyCtrl := controller.NewProductCopy(svc.ProductCopy)
 	backlogCtrl.UseDocuments(svc.Document)
 	constraintCtrl.UseDocuments(svc.Document)
 	testingCtrl.UseDocuments(svc.Document)
@@ -127,6 +128,10 @@ func mountAPIv1(mux *http.ServeMux, svc *service.Services, cookieSecure bool) ma
 	api.admin("GET /admin/invitations", need(access.R(access.Admin)), http.HandlerFunc(invCtrl.List))
 	api.admin("POST /admin/invitations/{id}/link", need(access.W(access.Admin)), csrf(http.HandlerFunc(invCtrl.NewLink)))
 	api.admin("DELETE /admin/invitations/{id}", need(access.W(access.Admin)), csrf(http.HandlerFunc(invCtrl.Delete)))
+
+	// Moving a whole product to another server (FR-179).
+	api.admin("POST /admin/products/import", need(access.W(access.Admin)), csrf(http.HandlerFunc(copyCtrl.Import)))
+	api.authed("GET /products/{productId}/export", readAll, http.HandlerFunc(copyCtrl.Export))
 
 	// Admin: audit trail across products, including deleted ones (admin only).
 	api.admin("GET /admin/audit", need(access.R(access.Admin)), http.HandlerFunc(auditCtrl.AdminList))

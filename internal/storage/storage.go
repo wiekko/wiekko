@@ -28,10 +28,23 @@ var ErrNotFound = errors.New("stored file not found")
 // DeleteProduct discards a product's whole storage — every object it holds and
 // whatever container they live in. It is idempotent: a product that never
 // stored anything is not an error.
+// Stage prepares a whole product's storage for an import (FR-179); Scratch
+// opens a temporary file on the same volume, for work too large for memory.
 type Store interface {
 	Save(ctx context.Context, productID, attachmentID string, r io.Reader) (path string, size int64, err error)
 	Open(ctx context.Context, path string) (io.ReadCloser, error)
 	Copy(ctx context.Context, path, productID, attachmentID string) (newPath string, err error)
 	Delete(ctx context.Context, path string) error
 	DeleteProduct(ctx context.Context, productID string) error
+	Stage(ctx context.Context, productID string) (Staged, error)
+	Scratch(ctx context.Context) (Scratch, error)
+}
+
+// Scratch is a temporary file; closing it removes it.
+type Scratch interface {
+	io.Reader
+	io.ReaderAt
+	io.Writer
+	io.Seeker
+	io.Closer
 }

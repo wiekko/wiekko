@@ -17,15 +17,16 @@ import (
 	"wiekko.net/internal/client"
 )
 
-// The products a repository is configured for (FR-175). These commands only
-// edit .wiekko.json; they never change a product on the server.
+// The products a repository is configured for (FR-175). The commands in this
+// file only edit .wiekko.json; they never change a product on the server.
 
 func productGroup() *command {
 	return &command{
 		name:    "product",
-		summary: "aliases for the products of this repository, for --product; only changes " + config.RepoFileName,
+		summary: "aliases for the products of this repository, for --product, in " + config.RepoFileName + "; export and import a complete product",
 		subs: []*command{
 			productListCommand(), productAddCommand(), productDefaultCommand(), productRemoveCommand(),
+			productExportCommand(), productImportCommand(),
 		},
 	}
 }

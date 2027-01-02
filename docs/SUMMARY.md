@@ -21,6 +21,7 @@ See CONTRIBUTING.md, "Documentation site".
 - [Configuration](admin/configuration.md)
 - [Security](admin/security.md)
 - [Backup and restore](admin/backup.md)
+- [Moving a product to another server](admin/moving-products.md)
 
 # Command line
 

@@ -32,7 +32,7 @@ func TestLimitBody_DeclaredLengthOverCap(t *testing.T) {
 		{"form post", "/products/p/documents", "", "text/html", tooLargeText},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h := middleware.LimitBody(10 << 20)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+			h := middleware.LimitBody(10<<20, 20<<20)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 				t.Fatal("handler called for an oversized body")
 			}))
 			r := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(oversizedForm()))
@@ -56,7 +56,7 @@ func TestLimitBody_DeclaredLengthOverCap(t *testing.T) {
 
 func TestLimitBody_UnderCapPasses(t *testing.T) {
 	called := false
-	h := middleware.LimitBody(10 << 20)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	h := middleware.LimitBody(10<<20, 20<<20)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		called = true
 		if b, err := io.ReadAll(r.Body); err != nil || string(b) != "hello" {
 			t.Errorf("body = %q, %v", b, err)
@@ -71,7 +71,7 @@ func TestLimitBody_UnderCapPasses(t *testing.T) {
 // TestLimitBody_ChunkedOverCap: without a Content-Length the cap trips while
 // reading.
 func TestLimitBody_ChunkedOverCap(t *testing.T) {
-	h := middleware.LimitBody(10 << 20)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	h := middleware.LimitBody(10<<20, 20<<20)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		if _, err := io.ReadAll(r.Body); !middleware.IsTooLarge(err) {
 			t.Errorf("read error = %v, want *http.MaxBytesError", err)
 		}
@@ -85,7 +85,7 @@ func TestLimitBody_ChunkedOverCap(t *testing.T) {
 // themselves.
 func TestLimitBody_WebUploadsLeftToRoute(t *testing.T) {
 	called := false
-	h := middleware.LimitBody(10 << 20)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
+	h := middleware.LimitBody(10<<20, 20<<20)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/products/p/milestones/m/attachments", strings.NewReader(oversizedForm())))
 	if !called {
 		t.Fatal("handler not called for a web upload route")
@@ -101,7 +101,7 @@ func sessionPost(path, contentType, body string) *http.Request {
 // TestCSRF_BodyOverCap: a body that only turns out too large while CSRF reads
 // the token is reported as 413, not as a missing token.
 func TestCSRF_BodyOverCap(t *testing.T) {
-	h := middleware.LimitBody(10 << 20)(middleware.CSRF(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	h := middleware.LimitBody(10<<20, 20<<20)(middleware.CSRF(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Fatal("handler called for an oversized body")
 	})))
 	for _, tc := range []struct{ name, contentType, body string }{

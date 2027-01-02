@@ -23,6 +23,7 @@ const (
 	DefaultDevMode          = false
 	DefaultUploadDir        = "./uploads"
 	DefaultMaxUploadBytes   = 10 << 20 // 10 MiB
+	DefaultMaxImportBytes   = 2 << 30  // 2 GiB
 	DefaultAllowedUploads   = ""       // empty = every file type is accepted
 	// DefaultTrustedProxies covers a reverse proxy on the same host or on a
 	// private (container) network. Requests from public addresses are never
@@ -46,7 +47,10 @@ type Config struct {
 	InitialAdminPass string
 	UploadDir        string
 	MaxUploadBytes   int64
-	AllowedUploads   string
+	// MaxImportBytes is the largest product an administrator can import
+	// (FR-179), counted unpacked.
+	MaxImportBytes int64
+	AllowedUploads string
 	// PublicURL is the address users reach the server at ("https://wiekko.example.com"),
 	// without a trailing slash. Empty: links are built from the request.
 	PublicURL string

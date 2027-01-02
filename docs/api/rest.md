@@ -182,6 +182,39 @@ request answers `404 MOVED` without `moved_to`.
 Campaign results carry `defect_identifiers` next to `defect_ids`. For a transferred defect this is the
 identifier it had in the campaign's product.
 
+### Moving a product to another server
+
+[Moving a product](../admin/moving-products.md) takes two requests, one to each server.
+
+`GET /api/v1/products/{p}/export` returns the complete product as a zip file (`application/zip`). It needs
+the owner role, and a restricted token needs read access to everything in the product. The format is
+internal: only a server of the same version can read it.
+
+`POST /api/v1/admin/products/import` adds the product. It is for administrators; a restricted token needs
+`admin:write` and write access to everything in products, and may be limited neither to certain products
+nor to a role below owner. The body is a multipart form:
+
+- `users` (optional, before `file`): a JSON object that maps usernames in the file to users of this
+  server, such as `{"ada": "ada.l"}`
+- `file`: the exported file
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" -F 'users={"ada":"ada.l"}' -F file=@aviary.zip \
+  https://new.example.com/api/v1/admin/products/import
+```
+
+The answer is `201` with the `product`, the number of added `rows` by table, and `lost_defects`: results
+whose defect is not on this server, each with `identifier`, `campaign` and `test_title`. An import that
+fails changes nothing:
+
+| Status | Code | Reason |
+|---|---|---|
+| 400 | `INVALID_BODY`, `INVALID_FILE` | The form, or the file in it, is incomplete or damaged |
+| 409 | `UNKNOWN_USERS` | Users are missing; `unknown_users`, next to `error`, lists them |
+| 409 | `PRODUCT_EXISTS` | The product, or another one with its name, is on this server |
+| 409 | `VERSION_MISMATCH` | The file was written by a different version |
+| 413 | `FILE_TOO_LARGE` | The product exceeds `WIEKKO_MAX_IMPORT_BYTES` |
+
 ### Test cases and constraints
 
 A test case can verify a constraint, or part of it, e.g. that session cookies are HttpOnly. Passing it

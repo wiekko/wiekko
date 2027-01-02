@@ -202,6 +202,7 @@ loopback address), so a token never crosses the network unencrypted. `--allow-ht
 | `update` | Install the latest or a given release, see [Updating](#updating) |
 | `context` | Product briefing: structure, constraints, work in progress, defects, testing status |
 | `req`, `task` | Requirements and tasks: `list`, `show`, `status`, `create`, `update` (e.g. `--title`, `--body-file -`, `--dod`, `--parent FR-3`, `--priority 1`), `archive`/`unarchive`, `delete` |
+| `product export`, `product import` | Move a complete product to another server, see [Moving a product](../admin/moving-products.md) |
 | `transfer` | Move defects, tasks and requirements to another product of the server: `transfer DF-17 --to server`, see [below](#transferring-items) |
 | `constraint` | `list`, `show`, `create`, `update` (e.g. `--compliance met`) |
 | `doc` | Documents: `list`, `show`, `create`, `update`, `delete`, `link`/`unlink`, `revisions`, `diff`, `restore`, `get` |

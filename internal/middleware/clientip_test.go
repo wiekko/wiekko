@@ -75,7 +75,7 @@ func TestLimitBody(t *testing.T) {
 	}
 	for _, tc := range tests {
 		var readErr error
-		h := middleware.LimitBody(maxUpload)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		h := middleware.LimitBody(maxUpload, maxUpload)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			_, readErr = io.Copy(io.Discard, r.Body)
 		}))
 

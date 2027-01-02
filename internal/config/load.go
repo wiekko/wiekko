@@ -73,6 +73,7 @@ func defaults() *Config {
 		DevMode:          DefaultDevMode,
 		UploadDir:        DefaultUploadDir,
 		MaxUploadBytes:   DefaultMaxUploadBytes,
+		MaxImportBytes:   DefaultMaxImportBytes,
 		AllowedUploads:   DefaultAllowedUploads,
 	}
 }
@@ -129,6 +130,11 @@ func applyEnv(cfg *Config) {
 			cfg.MaxUploadBytes = n
 		}
 	}
+	if v := os.Getenv("WIEKKO_MAX_IMPORT_BYTES"); v != "" {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
+			cfg.MaxImportBytes = n
+		}
+	}
 	if v := os.Getenv("WIEKKO_ALLOWED_UPLOAD_TYPES"); v != "" {
 		cfg.AllowedUploads = v
 	}
@@ -158,6 +164,7 @@ func applyFlags(cfg *Config, args []string, trustedProxies *string) error {
 	cookieSecure := fs.String("cookie-secure", "", "")
 	uploadDir := fs.String("upload-dir", "", "")
 	maxUpload := fs.String("max-upload-bytes", "", "")
+	maxImport := fs.String("max-import-bytes", "", "")
 	allowedUploads := fs.String("allowed-upload-types", "", "")
 	publicURL := fs.String("public-url", "", "")
 	imprintURL := fs.String("imprint-url", "", "")
@@ -197,6 +204,10 @@ func applyFlags(cfg *Config, args []string, trustedProxies *string) error {
 		case "max-upload-bytes":
 			if n, err := strconv.ParseInt(*maxUpload, 10, 64); err == nil && n > 0 {
 				cfg.MaxUploadBytes = n
+			}
+		case "max-import-bytes":
+			if n, err := strconv.ParseInt(*maxImport, 10, 64); err == nil && n > 0 {
+				cfg.MaxImportBytes = n
 			}
 		case "allowed-upload-types":
 			cfg.AllowedUploads = *allowedUploads

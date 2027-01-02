@@ -4,6 +4,8 @@
 package service
 
 import (
+	"cmp"
+
 	"wiekko.net/internal/auth"
 	"wiekko.net/internal/config"
 	"wiekko.net/internal/live"
@@ -35,6 +37,7 @@ type Services struct {
 	Backlog      *BacklogService
 	Bulk         *BulkService
 	Transfer     *TransferService
+	ProductCopy  *ProductCopyService
 	Constraint   *ConstraintService
 	Document     *DocumentService
 	Testing      *TestingService
@@ -262,6 +265,7 @@ func NewWithMail(st *store.Store, provider auth.Provider, cfg *config.Config, bl
 		Backlog:      backlogSvc,
 		Bulk:         &BulkService{tx: st.Tx, backlog: backlogSvc, testing: testingSvc, constraints: constraintSvc, authz: authz, productRoles: st.ProductRole, notifier: notify},
 		Transfer:     &TransferService{st: st, blobs: blobs, backlog: backlogSvc, authz: authz},
+		ProductCopy:  &ProductCopyService{st: st, blobs: blobs, authz: authz, maxBytes: cmp.Or(cfg.MaxImportBytes, config.DefaultMaxImportBytes)},
 		Notification: &NotificationService{notifications: st.Notification, st: st},
 		Document: &DocumentService{
 			tx:           st.Tx,

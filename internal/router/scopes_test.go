@@ -57,7 +57,7 @@ func expectedNeeds(t *testing.T, method, path string) []access.Need {
 	}
 	segs := strings.Split(rest, "/")
 	switch segs[0] {
-	case "audit":
+	case "audit", "export":
 		return readAll
 	case "transfers": // mixes kinds, whose scopes the service checks (FR-180)
 		return nil

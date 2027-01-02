@@ -902,3 +902,11 @@ func TestDiscussionOwnerScope(t *testing.T) {
 		}
 	})
 }
+
+func (m *memBlobStore) Stage(context.Context, string) (storage.Staged, error) {
+	return nil, errors.New("not supported")
+}
+
+func (m *memBlobStore) Scratch(context.Context) (storage.Scratch, error) {
+	return nil, errors.New("not supported")
+}
