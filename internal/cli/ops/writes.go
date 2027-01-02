@@ -93,7 +93,7 @@ func (s *Session) requirement(ctx context.Context, ref, kind string) (*client.Re
 	if kind != "" {
 		what = kind
 	}
-	r, err := s.C.Requirement(ctx, s.ProductID, strings.TrimSpace(ref))
+	r, err := s.fetchRequirement(ctx, strings.TrimSpace(ref))
 	if err != nil {
 		if client.IsNotFound(err) {
 			return nil, &NotFoundError{Kind: what, Ref: ref}
@@ -554,7 +554,7 @@ func (s *Session) commentOwner(ctx context.Context, typ, ref string) (string, Re
 		if !identifierPattern.MatchString(ref) {
 			return "", Ref{}, fmt.Errorf("%q is not an identifier like FR-12; pass a type (%s)", ref, strings.Join(commentTypes, ", "))
 		}
-		r, err := s.C.Requirement(ctx, s.ProductID, ref)
+		r, err := s.fetchRequirement(ctx, ref)
 		if err == nil {
 			return r.Kind, Ref{ID: r.ID, Identifier: r.Identifier, Title: r.Title}, nil
 		}

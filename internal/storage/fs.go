@@ -5,6 +5,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -115,6 +116,34 @@ func (f *FS) Open(ctx context.Context, path string) (io.ReadCloser, error) {
 		return nil, fmt.Errorf("open file: %w", err)
 	}
 	return file, nil
+}
+
+// Copy overwrites what an interrupted earlier copy may have left at the new
+// path: attachment IDs are unique, so nothing else can be there.
+func (f *FS) Copy(ctx context.Context, path, productID, attachmentID string) (string, error) {
+	newPath := productID + "/" + attachmentID
+	full, err := f.resolve(newPath)
+	if err != nil {
+		return "", err
+	}
+	src, err := f.Open(ctx, path)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = src.Close() }()
+	if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
+		return "", fmt.Errorf("create product dir: %w", err)
+	}
+	dst, err := os.OpenFile(full, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o640)
+	if err != nil {
+		return "", fmt.Errorf("create file: %w", err)
+	}
+	_, copyErr := io.Copy(dst, src)
+	if err := errors.Join(copyErr, dst.Close()); err != nil {
+		_ = os.Remove(full)
+		return "", fmt.Errorf("copy file: %w", err)
+	}
+	return newPath, nil
 }
 
 func (f *FS) Delete(ctx context.Context, path string) error {

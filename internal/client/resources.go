@@ -209,8 +209,11 @@ type CampaignResult struct {
 	EnvironmentName string `json:"environment_name"`
 	Status          string `json:"status"`
 	// DefectIDs are the defects explaining a failure.
-	DefectIDs  []string `json:"defect_ids"`
-	ExecutedAt string   `json:"executed_at"`
+	DefectIDs []string `json:"defect_ids"`
+	// DefectIdentifiers name them in the same order, as this product knew
+	// them if they were transferred since; older servers leave them out.
+	DefectIdentifiers []string `json:"defect_identifiers"`
+	ExecutedAt        string   `json:"executed_at"`
 }
 
 // Comment is a Markdown comment on any entity.

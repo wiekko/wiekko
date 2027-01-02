@@ -38,10 +38,12 @@ type BacklogService struct {
 	products store.ProductStore
 	comments ownerPurger
 	retester campaignRetester
-	audit    store.AuditStore
-	notifier *notifier
-	authz    *Authorizer
-	owns     *ownership
+	// transfers finds items that left a product (FR-180); nil in unit tests.
+	transfers store.TransferStore
+	audit     store.AuditStore
+	notifier  *notifier
+	authz     *Authorizer
+	owns      *ownership
 }
 
 // --- Requirements ---
@@ -154,6 +156,11 @@ func (s *BacklogService) CreateRequirement(ctx context.Context, user *model.User
 		if err := lock(ctx, s.tx, lockBacklogSequence(input.ProductID)); err != nil {
 			return err
 		}
+		// The lock also holds off transfers, which may have taken the parent
+		// along to another product by now (FR-180).
+		if err := s.owns.require(ctx, input.ProductID, ref{kindBacklogItem, input.ParentID}); err != nil {
+			return err
+		}
 		seq, err := s.requirements.NextSequenceNumber(ctx, input.ProductID)
 		if err != nil {
 			return fmt.Errorf("next sequence number: %w", err)
@@ -227,6 +234,9 @@ func (s *BacklogService) UpdateRequirement(ctx context.Context, user *model.User
 		if err != nil {
 			return err
 		}
+		if r.ProductID != productID { // transferred while waiting (FR-180)
+			return fmt.Errorf("%w: %s", ErrNotFound, r.Kind)
+		}
 		if err := checkVersion(input.IfUpdatedAt, r.UpdatedAt); err != nil {
 			return err
 		}
@@ -264,6 +274,12 @@ func (s *BacklogService) UpdateRequirement(ctx context.Context, user *model.User
 				return fmt.Errorf("%w: requires owner role for full updates", ErrForbidden)
 			}
 			if input.ParentID != nil {
+				// Keeps the parent from being transferred meanwhile (FR-180).
+				if *input.ParentID != "" {
+					if err := lock(ctx, s.tx, lockOwner(*input.ParentID)); err != nil {
+						return err
+					}
+				}
 				if err := s.validateParent(ctx, productID, r.ID, r.Kind, *input.ParentID); err != nil {
 					return err
 				}
@@ -821,6 +837,9 @@ func (s *BacklogService) UpdateDefect(ctx context.Context, user *model.User, pro
 		if err != nil {
 			return err
 		}
+		if d.ProductID != productID { // transferred while waiting (FR-180)
+			return fmt.Errorf("%w: defect", ErrNotFound)
+		}
 		if err := checkVersion(input.IfUpdatedAt, d.UpdatedAt); err != nil {
 			return err
 		}
@@ -1281,6 +1300,9 @@ func (s *BacklogService) AddDefectLink(ctx context.Context, user *model.User, pr
 	// has no foreign key to stop a dangling link.
 	return inTx(ctx, s.tx, func(ctx context.Context) error {
 		if err := lock(ctx, s.tx, lockOwner(targetID)); err != nil {
+			return err
+		}
+		if err := lock(ctx, s.tx, lockOwner(defID)); err != nil {
 			return err
 		}
 		if err := s.owns.require(ctx, productID, ref{kindDefect, defID}, ref{defectLinkKind(targetType), targetID}); err != nil {

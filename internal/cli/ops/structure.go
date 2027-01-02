@@ -64,7 +64,7 @@ func (s *Session) ShowCapability(ctx context.Context, ref string) (*CapabilityDe
 		return nil, err
 	}
 	for _, l := range links {
-		r, err := s.C.Requirement(ctx, s.ProductID, l.RequirementID)
+		r, err := s.fetchRequirement(ctx, l.RequirementID)
 		if err != nil {
 			if client.IsNotFound(err) {
 				continue

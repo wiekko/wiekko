@@ -103,6 +103,7 @@ func commands() []*command {
 		whoamiCommand(),
 		initCommand(),
 		productGroup(),
+		transferCommand(),
 		apiCommand(),
 		contextCommand(),
 		requirementGroup("req", "requirements and tasks", ""),
@@ -374,7 +375,7 @@ func (a *app) fail(err error) int {
 	switch {
 	case errors.As(err, &ee):
 		code = ee.code
-	case client.IsNotFound(err), errors.As(err, new(*ops.NotFoundError)):
+	case client.IsNotFound(err), client.IsMoved(err), errors.As(err, new(*ops.NotFoundError)), errors.As(err, new(*ops.MovedError)):
 		code = ExitNotFound
 	case errors.As(err, new(*ops.AmbiguousError)):
 		code = ExitUsage

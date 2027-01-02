@@ -153,6 +153,35 @@ or `definition_of_done`: linking the pair again with a `link_type` changes it, w
   too, `?archived=only` lists only them. Every other read, such as the linked items of a capability, a
   milestone or a test case, includes them.
 
+### Transferring items to another product
+
+`POST /api/v1/products/{p}/transfers` moves requirements, tasks and defects to another product on the same
+server, as [the guide describes](../guide/backlog.md#transferring-items-to-another-product):
+
+```json
+{"target_product_id": "…", "items": ["DF-17", "FR-12"], "categories": ["FR=SR"], "dry_run": true}
+```
+
+- `items` are identifiers or IDs, of any mix of kinds. Everything below a requirement or task moves along.
+- `categories` is only needed for items whose category has no counterpart in the target: `"FR=SR"` files
+  those of the source category `FR` under `SR`, a plain `"SR"` all items of that kind. Categories are given by
+  prefix, name or ID.
+- With `dry_run`, nothing changes. The answer is the same either way: `items` with `old_identifier`,
+  `new_identifier`, `status_to`, `cleared` values and `removed_links`. A dry run also lists the items that
+  cannot move (`refused`) and the categories still to choose (`missing_categories`, `target_categories`);
+  without it, either one fails the whole request and nothing is transferred.
+- A defect needs the owner role here and the tester role in the target, and the `defects:write` scope;
+  requirements and tasks need the owner role in both and `backlog:write`. A token limited to certain products
+  has to include both.
+
+Afterwards, a `GET` below the item's old path, by identifier or ID, answers `307` with the same path in the new
+product. Writes do not follow: they answer `404` with the code `MOVED`, the old `identifier`, and in `moved_to`
+the `product_id`, `product_name`, `id` and `identifier` of the item now. Without access to the new product, every
+request answers `404 MOVED` without `moved_to`.
+
+Campaign results carry `defect_identifiers` next to `defect_ids`. For a transferred defect this is the
+identifier it had in the campaign's product.
+
 ### Test cases and constraints
 
 A test case can verify a constraint, or part of it, e.g. that session cookies are HttpOnly. Passing it

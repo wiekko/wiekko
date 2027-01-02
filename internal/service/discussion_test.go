@@ -581,6 +581,18 @@ func (m *memBlobStore) Open(_ context.Context, path string) (io.ReadCloser, erro
 	return io.NopCloser(strings.NewReader(string(b))), nil
 }
 
+func (m *memBlobStore) Copy(_ context.Context, path, productID, attachmentID string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	b, ok := m.files[path]
+	if !ok {
+		return "", storage.ErrNotFound
+	}
+	newPath := productID + "/" + attachmentID
+	m.files[newPath] = b
+	return newPath, nil
+}
+
 func (m *memBlobStore) Delete(_ context.Context, path string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

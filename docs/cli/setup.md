@@ -202,6 +202,7 @@ loopback address), so a token never crosses the network unencrypted. `--allow-ht
 | `update` | Install the latest or a given release, see [Updating](#updating) |
 | `context` | Product briefing: structure, constraints, work in progress, defects, testing status |
 | `req`, `task` | Requirements and tasks: `list`, `show`, `status`, `create`, `update` (e.g. `--title`, `--body-file -`, `--dod`, `--parent FR-3`, `--priority 1`), `archive`/`unarchive`, `delete` |
+| `transfer` | Move defects, tasks and requirements to another product of the server: `transfer DF-17 --to server`, see [below](#transferring-items) |
 | `constraint` | `list`, `show`, `create`, `update` (e.g. `--compliance met`) |
 | `doc` | Documents: `list`, `show`, `create`, `update`, `delete`, `link`/`unlink`, `revisions`, `diff`, `restore`, `get` |
 | `component` | Product structure: `list`, `create`, `update`, `delete` |
@@ -225,6 +226,21 @@ Deletions cannot be undone, so every `delete` command needs `--yes` and refuses 
 and `task delete` take `--children keep|delete`: `keep`, the default, moves the item's children to its
 parent (or the top level), `delete` deletes them too. Deleting requirements, tasks and defects needs the
 owner role; the MCP server offers no deletions, so agents delete through the CLI or the API.
+
+### Transferring items
+
+`wiekko transfer <item>… --to <product>` moves items, with everything below them, to another product on the
+same server; the [guide](../guide/backlog.md#transferring-items-to-another-product) describes what moves along
+and what does not. The product is an alias from `.wiekko.json` or a product ID.
+
+```sh
+wiekko transfer DF-17 FR-12 --to server --dry-run      # new identifiers and what would be lost
+wiekko transfer DF-17 FR-12 --to server
+wiekko transfer FR-12 --to server --category FR=SR     # file FR items under SR there
+```
+
+`show` commands find an item by its old identifier and say where it is now. Commands that change something
+end with exit code 3 and name the product and the new identifier to use.
 
 ## Changing the structure
 

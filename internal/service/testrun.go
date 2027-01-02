@@ -203,7 +203,7 @@ func (s *TestRunService) IngestRun(ctx context.Context, user *model.User, in Tes
 		report.Outcomes = append(report.Outcomes, o)
 	}
 	report.Recorded = write
-	s.fillDefectIdentifiers(ctx, report)
+	s.fillDefectIdentifiers(ctx, user, in.ProductID, report)
 	return report, nil
 }
 
@@ -226,14 +226,14 @@ func (s *TestRunService) holdActive(ctx context.Context, campaignID string) erro
 
 // fillDefectIdentifiers adds the identifiers of the defects the outcomes name.
 // A defect that cannot be read keeps its ID only; the run is recorded anyway.
-func (s *TestRunService) fillDefectIdentifiers(ctx context.Context, report *TestRunReport) {
+func (s *TestRunService) fillDefectIdentifiers(ctx context.Context, user *model.User, productID string, report *TestRunReport) {
 	seen := map[string]string{}
 	for i := range report.Outcomes {
 		o := &report.Outcomes[i]
 		for _, id := range o.DefectIDs {
 			ident, ok := seen[id]
 			if !ok {
-				if d, err := s.defects.GetByID(ctx, id); err == nil {
+				if d, err := s.backlog.NameDefect(ctx, user, productID, id); err == nil {
 					ident = d.Identifier
 				}
 				seen[id] = ident

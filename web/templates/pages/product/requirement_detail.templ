@@ -60,6 +60,9 @@ templ RequirementDetailPage(props RequirementDetailProps) {
 			) {
 				@patterns.CategoryBadge(requirementPrefix(props.CategoryPrefixes, props.Requirement.CategoryID), model.RequirementKindRequirement)
 				@patterns.AssigneeMenu(props.Assignees)
+				if props.CanEdit {
+					@patterns.TransferButton("/products/"+props.Product.ID+"/requirements/bulk/preview", props.Requirement.ID)
+				}
 				@patterns.ArchiveControls(requirementArchiveProps(props))
 			}
 			@ui.Tabs(ui.TabsProps{Tabs: templates.WithCounts(requirementDetailTabs(props.Product.ID, props.Requirement.ID), props.TabCounts)}) {

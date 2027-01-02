@@ -61,6 +61,38 @@ to, product owners **archive** them with the *Archive* button on the item's page
 - *Unarchive* brings an item back, with the items below it. Moving an archived item to an open status
   does the same, and so does making its status an open one or deleting it.
 
+## Transferring items to another product
+
+An item reported in the wrong product, or work that moves from one product to another, can be
+**transferred** to another product on the same server: with the *Transfer* button on the item's page, with
+*Transfer* after selecting several items in a list, or with `wiekko transfer`. Everything below a
+requirement or task moves along.
+
+To transfer a defect you need to be an owner of its product and at least a tester of the other one; for
+requirements and tasks, an owner of both.
+
+Before anything moves, the confirmation shows the new identifiers and everything the items lose. All of
+them move, or none:
+
+- **Moves along:** text, comments, attachments and history, with their authors and times.
+- **Identifier:** the item keeps its number if the other product has not used it, and otherwise gets the next
+  one. The prefix is the one of the other product's category or of its defects. The category is matched by
+  name, then by prefix; if the other product has no such category, you choose one.
+- **Status:** the one of the same name, otherwise the first open or closed one to match. An item arrives
+  inactive: on a kanban board, open items land in the first column that is not active.
+- **Kept if the other product has it too:** milestone and environment (by name), the estimation (if both
+  products estimate the same way), and assignees who are members there.
+- **Not kept:** the sprint, the parent if it stays behind, and links to components, capabilities, test cases,
+  documents and items that stay. A comment on the item lists everything it lost except assignees.
+
+The old identifier is never given to another item. Links to it and commands such as `wiekko defect show DF-17`
+lead to the item in its new place. Those without access to the other product only see that the item was
+moved. If it comes back one day, it gets its old identifier again. Identifiers mentioned in texts are not
+rewritten.
+
+A failed test result keeps the defect that explains it, and goes back to *re-test* when the defect is
+closed in the other product.
+
 ## Working with lists
 
 All lists work the same way:

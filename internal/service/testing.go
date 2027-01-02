@@ -1059,15 +1059,19 @@ func (s *TestingService) RemoveResultDefect(ctx context.Context, user *model.Use
 // changeResult applies change to a result of an active campaign and records
 // what it did to the status and the defects. change returns the defects to link
 // to the test case. Nothing is written if the result stays the same. defectIDs
-// are the defects the caller named; they must belong to the product.
+// are the defects the caller named; they must belong to the product, or be on
+// the result already.
 func (s *TestingService) changeResult(ctx context.Context, user *model.User, productID, campaignID, resultID string, defectIDs []string,
 	change func(ctx context.Context, result *model.CampaignResult, now string) ([]string, error)) (*model.CampaignResult, error) {
 	if _, err := s.authz.RequireRole(ctx, user, productID, model.RoleTester); err != nil {
 		return nil, err
 	}
+	// A defect of another product is fine if the result has it already: it was
+	// transferred there since (FR-180).
+	foreign := map[string]error{}
 	for _, id := range defectIDs {
 		if err := s.owns.require(ctx, productID, ref{kindDefect, id}); err != nil {
-			return nil, err
+			foreign[id] = err
 		}
 	}
 
@@ -1096,6 +1100,11 @@ func (s *TestingService) changeResult(ctx context.Context, user *model.User, pro
 		if result.CampaignID != campaignID {
 			return ErrNotFound
 		}
+		for _, id := range defectIDs {
+			if err := foreign[id]; err != nil && !slices.Contains(result.DefectIDs, id) {
+				return err
+			}
+		}
 
 		now := time.Now().UTC().Format(time.RFC3339)
 		before := *result
@@ -1104,6 +1113,9 @@ func (s *TestingService) changeResult(ctx context.Context, user *model.User, pro
 			return err
 		}
 		for _, id := range link {
+			if foreign[id] != nil {
+				continue // links cannot cross products
+			}
 			if err := s.linkDefectToTestCase(ctx, id, result.TestCaseID, now); err != nil {
 				return err
 			}

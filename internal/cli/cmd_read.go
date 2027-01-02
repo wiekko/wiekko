@@ -27,7 +27,9 @@ func (a *app) session() (*ops.Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	return ops.NewSession(c, productID), nil
+	s := ops.NewSession(c, productID)
+	s.TargetProduct = a.transferTarget
+	return s, nil
 }
 
 // sessionFor is session for a product named in an MCP tool call; empty means
@@ -398,7 +400,7 @@ func campaignGroup() *command {
 // category, …) as usage errors; API errors keep their own exit code.
 func usageIfInput(err error) error {
 	var nf *ops.NotFoundError
-	if errors.As(err, &nf) {
+	if errors.As(err, &nf) || errors.As(err, new(*ops.MovedError)) {
 		return err
 	}
 	if isAPIError(err) {

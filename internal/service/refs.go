@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"wiekko.net/internal/model"
 	"wiekko.net/internal/store"
 )
@@ -76,24 +78,41 @@ func (s *BacklogService) CategoryPrefixes(ctx context.Context, user *model.User,
 // reference is either the ID itself, returned unchanged, or a human-readable
 // identifier such as "FR-12". An identifier resolves only within the product
 // and only when its prefix matches the item's category, so "MT-12" does not
-// alias "FR-12". Requires viewer role.
+// alias "FR-12". For an item transferred to another product the error is a
+// MovedError (FR-180). Requires viewer role.
 func (s *BacklogService) ResolveRequirementRef(ctx context.Context, user *model.User, productID, ref string) (string, error) {
 	prefix, seq, ok := parseRef(ref)
 	if !ok {
-		return ref, nil
+		return s.unlessMoved(ctx, user, productID, ref, false)
 	}
 	if _, err := s.authz.RequireRole(ctx, user, productID, model.RoleViewer); err != nil {
 		return "", err
 	}
 	cat, err := categoryForRef(ctx, s.categories, productID, prefix, model.RequirementKindRequirement, model.RequirementKindTask)
-	if err != nil {
-		return "", fmt.Errorf("%w: no requirement or task %s", ErrNotFound, ref)
+	if err == nil {
+		if r, err := s.requirements.GetBySequence(ctx, productID, seq); err == nil && r.CategoryID == cat.ID {
+			return r.ID, nil
+		}
 	}
-	r, err := s.requirements.GetBySequence(ctx, productID, seq)
-	if err != nil || r.CategoryID != cat.ID {
-		return "", fmt.Errorf("%w: no requirement or task %s", ErrNotFound, ref)
+	if moved := s.movedByIdentifier(ctx, user, productID, prefix, seq, false); moved != nil {
+		return "", moved
 	}
-	return r.ID, nil
+	return "", fmt.Errorf("%w: no requirement or task %s", ErrNotFound, ref)
+}
+
+// unlessMoved returns a reference that is no identifier as it is, or a
+// MovedError if it is the ID of an item that left the product (FR-180).
+func (s *BacklogService) unlessMoved(ctx context.Context, user *model.User, productID, ref string, defect bool) (string, error) {
+	if s.transfers == nil {
+		return ref, nil
+	}
+	if _, err := uuid.Parse(ref); err != nil {
+		return ref, nil
+	}
+	if moved := s.Moved(ctx, user, productID, ref); moved != nil && (moved.Kind == model.OwnerTypeDefect) == defect {
+		return "", moved
+	}
+	return ref, nil
 }
 
 // ResolveDefectRef turns a defect reference into its ID: the ID itself,
@@ -103,19 +122,20 @@ func (s *BacklogService) ResolveRequirementRef(ctx context.Context, user *model.
 func (s *BacklogService) ResolveDefectRef(ctx context.Context, user *model.User, productID, ref string) (string, error) {
 	prefix, seq, ok := parseRef(ref)
 	if !ok {
-		return ref, nil
+		return s.unlessMoved(ctx, user, productID, ref, true)
 	}
 	if _, err := s.authz.RequireRole(ctx, user, productID, model.RoleViewer); err != nil {
 		return "", err
 	}
-	if prefix != s.defectPrefix(ctx, productID) {
-		return "", fmt.Errorf("%w: no defect %s", ErrNotFound, ref)
+	if prefix == s.defectPrefix(ctx, productID) {
+		if d, err := s.defects.GetBySequence(ctx, productID, seq); err == nil {
+			return d.ID, nil
+		}
 	}
-	d, err := s.defects.GetBySequence(ctx, productID, seq)
-	if err != nil {
-		return "", fmt.Errorf("%w: no defect %s", ErrNotFound, ref)
+	if moved := s.movedByIdentifier(ctx, user, productID, prefix, seq, true); moved != nil {
+		return "", moved
 	}
-	return d.ID, nil
+	return "", fmt.Errorf("%w: no defect %s", ErrNotFound, ref)
 }
 
 // CategoryPrefixes maps the product's constraint category IDs to their

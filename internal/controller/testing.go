@@ -18,6 +18,8 @@ type TestingController struct {
 	testing   *service.TestingService
 	defectRef refResolver
 	documents *service.DocumentService
+	// backlog names the defects on results; nil leaves their identifiers out.
+	backlog *service.BacklogService
 	// constraints names and resolves linked constraints (FR-150); nil
 	// accepts constraint IDs only.
 	constraints *service.ConstraintService
@@ -26,6 +28,9 @@ type TestingController struct {
 // UseDocuments makes single-item responses name the documents linked to the
 // item (FR-141).
 func (c *TestingController) UseDocuments(docs *service.DocumentService) { c.documents = docs }
+
+// UseBacklog makes campaign results name their defects by identifier.
+func (c *TestingController) UseBacklog(backlog *service.BacklogService) { c.backlog = backlog }
 
 // NewTesting creates a TestingController.
 //
@@ -116,7 +121,7 @@ func (c *TestingController) ListTestCaseResults(w http.ResponseWriter, r *http.R
 	}
 	result := make([]map[string]any, 0, len(items))
 	for _, item := range items {
-		result = append(result, campaignResultToJSON(item))
+		result = append(result, c.resultToJSON(r, user, productID, item))
 	}
 	httputil.JSON(w, http.StatusOK, result)
 }
@@ -475,7 +480,7 @@ func (c *TestingController) ListCampaignResults(w http.ResponseWriter, r *http.R
 
 	result := make([]map[string]any, 0, len(items))
 	for _, item := range items {
-		result = append(result, campaignResultToJSON(item))
+		result = append(result, c.resultToJSON(r, user, productID, item))
 	}
 	httputil.JSON(w, http.StatusOK, result)
 }
@@ -626,8 +631,13 @@ func (c *TestingController) UpdateResult(w http.ResponseWriter, r *http.Request)
 	for _, ref := range append(req.DefectIDs, req.DefectID) {
 		id, err := resolveDefect(r, c.defectRef, ref)
 		if err != nil {
-			writeServiceError(w, err)
-			return
+			// One that was transferred since may stay on the result (FR-180).
+			var moved *service.MovedError
+			if !errors.As(err, &moved) {
+				writeServiceError(w, err)
+				return
+			}
+			id = moved.ItemID
 		}
 		defectIDs = append(defectIDs, id)
 	}
@@ -638,7 +648,7 @@ func (c *TestingController) UpdateResult(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	httputil.JSON(w, http.StatusOK, campaignResultToJSON(item))
+	httputil.JSON(w, http.StatusOK, c.resultToJSON(r, user, productID, item))
 }
 
 func testCaseToJSON(tc *model.TestCase) map[string]any {
@@ -681,6 +691,22 @@ func campaignToJSON(c *model.TestingCampaign) map[string]any {
 		"created_at":  c.CreatedAt,
 		"updated_at":  c.UpdatedAt,
 	}
+}
+
+// resultToJSON is campaignResultToJSON with the identifiers the defects have,
+// or had before they were transferred, in this product (FR-180).
+func (c *TestingController) resultToJSON(r *http.Request, user *model.User, productID string, cr *model.CampaignResult) map[string]any {
+	out := campaignResultToJSON(cr)
+	identifiers := make([]string, len(cr.DefectIDs))
+	if c.backlog != nil {
+		for i, id := range cr.DefectIDs {
+			if d, err := c.backlog.NameDefect(r.Context(), user, productID, id); err == nil {
+				identifiers[i] = d.Identifier
+			}
+		}
+	}
+	out["defect_identifiers"] = identifiers
+	return out
 }
 
 func campaignResultToJSON(cr *model.CampaignResult) map[string]any {

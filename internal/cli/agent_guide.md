@@ -25,7 +25,7 @@ reads are available as tools: `get_context`, `get_requirement`,
 `list_products`, `list_documents`, `get_document`, `document_revisions` and `document_diff`. Unless the server runs with
 `--read-only`, the writes below are tools too: `set_requirement_status`,
 `set_defect_status`, `create_backlog_item`, `update_backlog_item` (e.g. new text or a new
-parent), `set_archived`, `create_defect`, `update_defect`, `add_comment`, `create_test_case`,
+parent), `set_archived`, `transfer_items`, `create_defect`, `update_defect`, `add_comment`, `create_test_case`,
 `update_test_case`, `create_campaign`, `update_campaign`,
 `add_campaign_test_cases`, `activate_campaign`, `record_test_result` and
 `close_campaign`.
@@ -82,6 +82,7 @@ into a sprint). An item's `active` field says whether it is.
 | `wiekko req status FR-12 "In Progress"` | Move an item through the workflow when you start or finish it | developer, on active items only |
 | `wiekko defect status DF-17 Done` | Same for a defect you fixed | developer, on active defects only |
 | `wiekko req archive FR-12` / `req unarchive` / `defect archive DF-17` | Hide a closed item (with all items below it) from default lists, the board and sprint planning; reopening brings it back | owner |
+| `wiekko transfer DF-17 FR-12 --to server [--category FR=SR] [--dry-run]` | Move items, with all items below them, to another product on the same server (an alias or product ID). Identifiers may change and links to items that stay are lost: run it with `--dry-run` first and show the user the result. Old identifiers keep leading to the items in `show` commands | owner of both products (for defects, tester of the target is enough) |
 | `wiekko comment add FR-12 --body-file -` | Record a decision, question or finding (stdin avoids quoting trouble; works for `DF-17` too; `--type test_case` etc. for test cases and capabilities) | developer (tester on defects and test cases) |
 | `wiekko defect create --title … [--test <test identifier>] [--req FR-12] [--component <name>] [--capability <name>] [--criticality high] [--priority 2] --body-file -` | Report a bug you found; check `defect list` first. `--component` and `--capability` repeat or take comma-separated names | tester |
 | `wiekko defect link DF-17 [--req …] [--test …] [--component …] [--capability …]` / `defect unlink …` | Record what a defect affects, or remove a wrong link | tester (unlink: developer) |

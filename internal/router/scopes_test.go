@@ -59,6 +59,8 @@ func expectedNeeds(t *testing.T, method, path string) []access.Need {
 	switch segs[0] {
 	case "audit":
 		return readAll
+	case "transfers": // mixes kinds, whose scopes the service checks (FR-180)
+		return nil
 	case "specification": // the export covers the structure and the backlog
 		return []access.Need{access.R(access.Structure), access.R(access.Backlog)}
 	}

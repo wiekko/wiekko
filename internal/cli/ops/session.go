@@ -24,6 +24,10 @@ import (
 type Session struct {
 	C         *client.Client
 	ProductID string
+	// TargetProduct turns the product named as the target of a transfer, an
+	// alias or ID, into the ID of a product on the same server; nil takes IDs
+	// only.
+	TargetProduct func(ref string) (string, error)
 
 	mu      sync.Mutex
 	product *client.Product

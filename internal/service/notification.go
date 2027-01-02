@@ -262,11 +262,23 @@ func (s *NotificationService) item(ctx context.Context, p *model.Product, entity
 		}
 		return ""
 	}
+	// An item transferred to another product since (FR-180) shows under the
+	// identifier it had here; whoever is notified may have no access there.
+	moved := func() (NotificationItem, error) {
+		t, err := s.st.Transfer.Get(ctx, p.ID, id)
+		if err != nil {
+			return NotificationItem{}, err
+		}
+		return named(t.Prefix, t.SequenceNumber, "(moved to another product)")
+	}
 	switch entityType {
 	case model.OwnerTypeRequirement, model.OwnerTypeTask:
 		r, err := s.st.Requirement.GetByID(ctx, id)
 		if err != nil {
 			return NotificationItem{}, err
+		}
+		if r.ProductID != p.ID {
+			return moved()
 		}
 		return named(categoryPrefix(r.CategoryID), r.SequenceNumber, r.Title)
 	case model.OwnerTypeConstraint:
@@ -279,6 +291,9 @@ func (s *NotificationService) item(ctx context.Context, p *model.Product, entity
 		d, err := s.st.Defect.GetByID(ctx, id)
 		if err != nil {
 			return NotificationItem{}, err
+		}
+		if d.ProductID != p.ID {
+			return moved()
 		}
 		return named(p.DefectPrefix, d.SequenceNumber, d.Title)
 	case model.OwnerTypeDocument:

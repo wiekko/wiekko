@@ -72,15 +72,16 @@ func (s *Session) ListDefects(ctx context.Context, q DefectQuery) ([]DefectSumma
 // ShowDefect returns one defect by ID or unique ID prefix (at least 4
 // characters, e.g. the 8-character short ID).
 func (s *Session) ShowDefect(ctx context.Context, ref string) (*DefectDetail, error) {
-	d, err := s.findDefect(ctx, ref)
+	d, err := s.lookUpDefect(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
+	s, moved := s.follow(ctx, d.ProductID, ref)
 	sums, err := s.defectSummaries(ctx, []client.Defect{*d})
 	if err != nil {
 		return nil, err
 	}
-	out := &DefectDetail{DefectSummary: sums[0], Description: d.Description, Estimation: d.Estimation, Links: []LinkView{}}
+	out := &DefectDetail{DefectSummary: sums[0], Moved: moved, Description: d.Description, Estimation: d.Estimation, Links: []LinkView{}}
 	if d.MilestoneID != "" {
 		ms, err := s.milestoneNames(ctx)
 		if err != nil {
@@ -132,7 +133,17 @@ func (s *Session) findTestCase(ctx context.Context, ref string) (client.TestCase
 		})
 }
 
+// findDefect finds a defect of the session's product.
 func (s *Session) findDefect(ctx context.Context, ref string) (*client.Defect, error) {
+	d, err := s.lookUpDefect(ctx, ref)
+	if err == nil && d.ProductID != "" && d.ProductID != s.ProductID {
+		return nil, &MovedError{Ref: strings.TrimSpace(ref), ProductID: d.ProductID, Identifier: d.Identifier}
+	}
+	return d, err
+}
+
+// lookUpDefect is findDefect following a transferred defect to its product.
+func (s *Session) lookUpDefect(ctx context.Context, ref string) (*client.Defect, error) {
 	ref = strings.TrimSpace(ref)
 	// An identifier (DF-17) or a full ID is fetched directly, the server
 	// resolving the identifier; anything else is matched as an ID prefix.
@@ -177,7 +188,7 @@ func (s *Session) defectIdentifiers(ctx context.Context) map[string]string {
 func (s *Session) linkLabel(ctx context.Context, l client.DefectLink) (string, error) {
 	switch l.TargetType {
 	case "requirement":
-		r, err := s.C.Requirement(ctx, s.ProductID, l.TargetID)
+		r, err := s.fetchRequirement(ctx, l.TargetID)
 		if err != nil {
 			if client.IsNotFound(err) {
 				return "(deleted)", nil
@@ -336,7 +347,7 @@ func (s *Session) ShowTestCase(ctx context.Context, ref string) (*TestCaseDetail
 	}
 	for _, l := range reqLinks {
 		ref := Ref{ID: l.RequirementID}
-		if r, err := s.C.Requirement(ctx, s.ProductID, l.RequirementID); err == nil {
+		if r, err := s.fetchRequirement(ctx, l.RequirementID); err == nil {
 			ref.Identifier, ref.Title = r.Identifier, r.Title
 		} else if !client.IsNotFound(err) {
 			return nil, err
@@ -383,7 +394,7 @@ func (s *Session) ShowTestCase(ctx context.Context, ref string) (*TestCaseDetail
 			Campaign: c.Name, CampaignStatus: c.Status, Environment: resultEnvironment(r, envNames),
 			Status: r.Status, ExecutedAt: r.ExecutedAt,
 		}
-		v.setDefects(r.DefectIDs, defectIDs)
+		v.setDefects(r, defectIDs)
 		d.Results = append(d.Results, v)
 	}
 
@@ -496,7 +507,7 @@ func (s *Session) CampaignStatus(ctx context.Context, ref string) (*CampaignStat
 			TestIdentifier: tc.TestIdentifier, Environment: resultEnvironment(r, envNames),
 			Status: r.Status, ExecutedAt: r.ExecutedAt,
 		}
-		v.setDefects(r.DefectIDs, defectIDs)
+		v.setDefects(r, defectIDs)
 		view.Attention = append(view.Attention, v)
 	}
 	return &CampaignStatusView{Campaign: view}, nil

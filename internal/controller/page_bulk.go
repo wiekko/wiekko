@@ -118,6 +118,7 @@ func bulkBar(t bulkTable, p *model.Product, user *model.User, role string, total
 	}
 	add(service.BulkAssign, "Assign", "user-plus")
 	add(service.BulkUnassign, "Unassign", "user-minus")
+	add(bulkTransfer, "Transfer", "arrow-right-left")
 	add(service.BulkArchive, "Archive", "archive")
 	add(service.BulkUnarchive, "Unarchive", "archive-restore")
 	add(service.BulkDelete, "Delete", "trash-2")
@@ -592,6 +593,11 @@ func (c *PageProductController) BulkPreview(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	if f.action == bulkTransfer && !t.testCase() && !t.constraint() {
+		c.transferPreview(w, r, user, productID, t, f, ids)
+		return
+	}
+
 	props.ChoiceLabel, props.Choices = c.bulkChoices(r, user, productID, t, f.action)
 	props.Value = f.value
 	if !f.hasValue {
@@ -695,6 +701,10 @@ func (c *PageProductController) BulkApply(w http.ResponseWriter, r *http.Request
 		return
 	}
 	f := readBulkForm(r)
+	if f.action == bulkTransfer && !t.testCase() && !t.constraint() {
+		c.transferApply(w, r, user, productID, t, f)
+		return
+	}
 	req := service.BulkRequest{ProductID: productID, Kind: t.kind, Action: f.action, Value: f.value, Children: f.children, IDs: f.ids}
 	outcomes, err := c.bulk.Apply(r.Context(), user, req)
 	if err != nil {

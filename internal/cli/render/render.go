@@ -155,6 +155,7 @@ func Requirements(w io.Writer, f output.Format, items []ops.RequirementSummary) 
 func Requirement(w io.Writer, r *ops.RequirementDetail) error {
 	var d doc
 	d.h(1, strings.TrimSpace(r.Identifier+" "+r.Title))
+	moved(&d, r.Moved)
 	d.kv("Kind", r.Kind)
 	d.kv("Category", r.Category)
 	d.kv("Status", r.Status)
@@ -267,6 +268,7 @@ func Defects(w io.Writer, f output.Format, items []ops.DefectSummary) error {
 func Defect(w io.Writer, x *ops.DefectDetail) error {
 	var d doc
 	d.h(1, "Defect "+x.Identifier+": "+x.Title)
+	moved(&d, x.Moved)
 	d.kv("Criticality", x.Criticality)
 	d.kv("Status", x.Status)
 	d.kv("Priority", strconv.Itoa(x.Priority))

@@ -53,6 +53,9 @@ templ DefectDetailPage(props DefectDetailProps) {
 			) {
 				@patterns.CriticalityBadge(props.Defect.Criticality)
 				@patterns.AssigneeMenu(props.Assignees)
+				if props.CanEdit {
+					@patterns.TransferButton("/products/"+props.Product.ID+"/defects/bulk/preview", props.Defect.ID)
+				}
 				@patterns.ArchiveControls(defectArchiveProps(props))
 			}
 			@ui.Tabs(ui.TabsProps{Tabs: templates.WithCounts(defectDetailTabs(props.Product.ID, props.Defect.ID), props.TabCounts)}) {

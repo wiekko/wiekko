@@ -93,12 +93,14 @@ func (s *Session) ShowRequirement(ctx context.Context, ref string) (*Requirement
 		}
 		return nil, err
 	}
+	s, moved := s.follow(ctx, r.ProductID, ref)
 	sum, err := s.requirementSummary(ctx, *r)
 	if err != nil {
 		return nil, err
 	}
 	d := &RequirementDetail{
 		RequirementSummary: sum,
+		Moved:              moved,
 		Description:        r.Description,
 		DefinitionOfDone:   r.DefinitionOfDone,
 		Children:           []RequirementSummary{},
@@ -117,7 +119,7 @@ func (s *Session) ShowRequirement(ctx context.Context, ref string) (*Requirement
 		d.Milestone = ms[r.MilestoneID]
 	}
 	if r.ParentID != "" {
-		if p, err := s.C.Requirement(ctx, s.ProductID, r.ParentID); err == nil {
+		if p, err := s.fetchRequirement(ctx, r.ParentID); err == nil {
 			d.Parent = &Ref{ID: p.ID, Identifier: p.Identifier, Title: p.Title}
 		} else if !client.IsNotFound(err) {
 			return nil, err

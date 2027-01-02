@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -41,7 +42,15 @@ func (s *AuditService) ListByEntity(ctx context.Context, user *model.User, produ
 	if err := s.owns.require(ctx, productID, ref{kind, entityID}); err != nil {
 		return nil, err
 	}
-	return s.audit.ListByEntity(ctx, entityType, entityID)
+	entries, err := s.audit.ListByEntity(ctx, entityType, entityID)
+	if err != nil {
+		return nil, err
+	}
+	// The history of a transferred item moves along with it (FR-180); what is
+	// left in another product is that product's record that the item went.
+	return slices.DeleteFunc(entries, func(e *model.AuditEntry) bool {
+		return e.ProductID != "" && e.ProductID != productID
+	}), nil
 }
 
 // ErrProductExists is returned when an administrator tries to purge the audit

@@ -326,7 +326,7 @@ func (s *Session) LinkDocument(ctx context.Context, in DocumentLinks) (*Document
 	for _, ref := range in.Items {
 		ref = strings.TrimSpace(ref)
 		if identifierPattern.MatchString(ref) {
-			r, err := s.C.Requirement(ctx, s.ProductID, ref)
+			r, err := s.fetchRequirement(ctx, ref)
 			if err == nil {
 				if r.Kind == "task" {
 					return nil, fmt.Errorf("%s is a task; documents link to requirements, constraints and test cases", r.Identifier)

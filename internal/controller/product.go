@@ -268,6 +268,18 @@ func writeServiceError(w http.ResponseWriter, err error) {
 		httputil.Error(w, http.StatusForbidden, "FORBIDDEN", errorText(err))
 		return
 	}
+	// Transferred to another product (FR-180): says where to, if the user may
+	// know.
+	var moved *service.MovedError
+	if errors.As(err, &moved) {
+		details := map[string]any{"identifier": moved.OldIdentifier}
+		if moved.ProductID != "" {
+			details["moved_to"] = map[string]any{"product_id": moved.ProductID, "product_name": moved.ProductName,
+				"id": moved.ItemID, "identifier": moved.Identifier}
+		}
+		httputil.ErrorWithDetails(w, http.StatusNotFound, "MOVED", errorText(err), details)
+		return
+	}
 	if errors.Is(err, service.ErrNotFound) || errors.Is(err, storage.ErrNotFound) {
 		httputil.Error(w, http.StatusNotFound, "NOT_FOUND", errorText(err))
 		return

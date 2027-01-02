@@ -39,9 +39,11 @@ func mountAPIv1(mux *http.ServeMux, svc *service.Services, cookieSecure bool) ma
 	notificationCtrl := controller.NewNotification(svc.Notification)
 	specCtrl := controller.NewSpecification(svc.Spec)
 	documentCtrl := controller.NewDocument(svc.Document)
+	transferCtrl := controller.NewTransfer(svc.Transfer)
 	backlogCtrl.UseDocuments(svc.Document)
 	constraintCtrl.UseDocuments(svc.Document)
 	testingCtrl.UseDocuments(svc.Document)
+	testingCtrl.UseBacklog(svc.Backlog)
 	testingCtrl.UseConstraints(svc.Constraint)
 
 	// Requirement and constraint routes accept identifiers ("FR-12", "AC-42")
@@ -244,6 +246,9 @@ func mountAPIv1(mux *http.ServeMux, svc *service.Services, cookieSecure bool) ma
 	// Defects.
 	api.authed("GET /products/{productId}/defects", need(access.R(access.Defects)), http.HandlerFunc(backlogCtrl.ListDefects))
 	api.authed("POST /products/{productId}/defects", need(access.W(access.Defects)), csrf(http.HandlerFunc(backlogCtrl.CreateDefect)))
+	// Transfer to another product (FR-180). One request may mix kinds, whose
+	// scopes (backlog, defects) the service checks item by item.
+	api.authed("POST /products/{productId}/transfers", noScope, csrf(http.HandlerFunc(transferCtrl.Create)))
 	api.authed("GET /products/{productId}/defects/{id}", need(access.R(access.Defects)), defRef(http.HandlerFunc(backlogCtrl.GetDefect)))
 	api.authed("PATCH /products/{productId}/defects/{id}", need(access.W(access.Defects)), defRef(csrf(http.HandlerFunc(backlogCtrl.UpdateDefect))))
 	api.authed("DELETE /products/{productId}/defects/{id}", need(access.W(access.Defects)), defRef(csrf(http.HandlerFunc(backlogCtrl.DeleteDefect))))

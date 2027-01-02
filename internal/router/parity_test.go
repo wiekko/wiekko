@@ -175,6 +175,16 @@ func TestAPIParityEndpoints(t *testing.T) {
 			t.Errorf("a refused create left an item behind: %d -> %d", before, len(after))
 		}
 
+		// Items move to another product (FR-180).
+		annex, err := e.svc.Product.Create(ctx, admin, service.CreateProductInput{Name: "Annex"})
+		must(err)
+		if status, body := call(http.MethodPost, "/transfers", `{"target_product_id":"`+annex.ID+`","items":["`+task.ID+`"]}`); status != http.StatusOK || !strings.Contains(body, `"title":"Some task"`) {
+			t.Fatalf("transfer: %d %s", status, body)
+		}
+		if moved, err := e.svc.Backlog.GetRequirement(ctx, admin, annex.ID, task.ID); err != nil || moved.ProductID != annex.ID {
+			t.Errorf("transferred task: %v", err)
+		}
+
 		// A draft campaign's scope can be edited (FR-94).
 		tc1, err := e.svc.Testing.CreateTestCase(ctx, admin, service.CreateTestCaseInput{ProductID: pid, Title: "one", ExecutionMode: "manual"})
 		must(err)

@@ -42,6 +42,7 @@ type PageProductController struct {
 	audit      *service.AuditService
 	bulk       *service.BulkService
 	external   *service.ExternalAuthService
+	transfer   *service.TransferService
 
 	// maxUploadBytes mirrors the router's cap so the upload form can state the
 	// limit and rejections can name it.
@@ -5319,8 +5320,8 @@ func (c *PageProductController) TestCaseCampaignsTab(w http.ResponseWriter, r *h
 		}
 		for _, id := range result.DefectIDs {
 			title := "Defect"
-			if d, err := c.backlog.GetDefect(r.Context(), user, productID, id); err == nil {
-				title = defectLabel(d)
+			if d, err := c.backlog.NameDefect(r.Context(), user, productID, id); err == nil {
+				title = d.Label()
 			}
 			view.Defects = append(view.Defects, productpage.ResultDefect{ID: id, Title: title})
 		}

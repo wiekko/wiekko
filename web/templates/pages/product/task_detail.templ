@@ -64,6 +64,9 @@ templ TaskDetailPage(props TaskDetailProps) {
 			) {
 				@patterns.CategoryBadge(requirementPrefix(props.CategoryPrefixes, props.Task.CategoryID), model.RequirementKindTask)
 				@patterns.AssigneeMenu(props.Assignees)
+				if props.CanEdit {
+					@patterns.TransferButton("/products/"+props.Product.ID+"/tasks/bulk/preview", props.Task.ID)
+				}
 				@patterns.ArchiveControls(taskArchiveProps(props))
 			}
 			@ui.Tabs(ui.TabsProps{Tabs: templates.WithCounts(taskDetailTabs(props.Product.ID, props.Task.ID), props.TabCounts)}) {

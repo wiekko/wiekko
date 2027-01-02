@@ -92,6 +92,18 @@ func registerWriteTools(s *sdk.Server, h *handlers) {
 			}, nil
 		})
 
+	writeTool(s, h, "transfer_items", "Transfer items to another product",
+		"Move requirements, tasks and defects to another product on the same server, with their text, comments, attachments and history; "+
+			"everything below a requirement or task moves along. They may get new identifiers; the old ones keep leading to them. "+
+			"Links to items that stay, sprints, and values the target does not have are lost and recorded in a comment: "+
+			"call it with dry_run first, show the user what would be lost, and transfer only what they asked for. All items move, or none. "+
+			"Requires the product owner role in both products; for defects the tester role is enough in the target.",
+		false,
+		func(ctx context.Context, sess *ops.Session, in ops.Transfer) (*ops.TransferView, func(io.Writer) error, error) {
+			v, err := sess.TransferItems(ctx, in)
+			return v, func(w io.Writer) error { return render.Transfer(w, v) }, err
+		})
+
 	writeTool(s, h, "add_comment", "Add a comment",
 		"Add a Markdown comment to a requirement, task, constraint, defect, test case, capability or component, "+
 			"e.g. to record a decision or a question. Requires the developer role (tester for defects and test cases).",

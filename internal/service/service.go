@@ -34,6 +34,7 @@ type Services struct {
 	Category     *CategoryService
 	Backlog      *BacklogService
 	Bulk         *BulkService
+	Transfer     *TransferService
 	Constraint   *ConstraintService
 	Document     *DocumentService
 	Testing      *TestingService
@@ -120,6 +121,7 @@ func NewWithMail(st *store.Store, provider auth.Provider, cfg *config.Config, bl
 		products:     st.Product,
 		comments:     discussionSvc,
 		retester:     testingSvc,
+		transfers:    st.Transfer,
 		audit:        st.Audit,
 		notifier:     notify,
 		authz:        authz,
@@ -259,6 +261,7 @@ func NewWithMail(st *store.Store, provider auth.Provider, cfg *config.Config, bl
 		},
 		Backlog:      backlogSvc,
 		Bulk:         &BulkService{tx: st.Tx, backlog: backlogSvc, testing: testingSvc, constraints: constraintSvc, authz: authz, productRoles: st.ProductRole, notifier: notify},
+		Transfer:     &TransferService{st: st, blobs: blobs, backlog: backlogSvc, authz: authz},
 		Notification: &NotificationService{notifications: st.Notification, st: st},
 		Document: &DocumentService{
 			tx:           st.Tx,

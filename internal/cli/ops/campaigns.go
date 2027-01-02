@@ -268,7 +268,7 @@ func (s *Session) ShowCampaign(ctx context.Context, ref string) (*CampaignDetail
 			TestIdentifier: tcByID[r.TestCaseID].TestIdentifier, Environment: resultEnvironment(r, envNames),
 			Status: r.Status, ExecutedAt: r.ExecutedAt,
 		}
-		v.setDefects(r.DefectIDs, defectIDs)
+		v.setDefects(r, defectIDs)
 		d.Results = append(d.Results, v)
 	}
 	return d, nil

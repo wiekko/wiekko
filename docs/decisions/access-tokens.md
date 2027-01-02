@@ -45,9 +45,10 @@ of teaching each check about tokens. The role cap applies to administrators too.
 Every authenticated API route is registered with the scopes it needs, so a route cannot be added without
 deciding that. The declarations follow one rule: every resource named in the path needs `read`, and a
 state-changing method needs `write` on the first one. A test checks every route against an independent
-implementation of the rule. Two cases cannot be read from the path and are checked in the services:
-comments and attachments (the item they belong to is in the body or the stored row), and side effects,
-which by design count as part of the request's own scope (a test run files defects with `tests:write`).
+implementation of the rule. Three cases cannot be read from the path. Comments and attachments (the item
+they belong to is in the body or the stored row) and transfers to another product (one request may move
+defects as well as backlog items) are checked in the services. Side effects by design count as part of the
+request's own scope (a test run files defects with `tests:write`).
 
 ## Products and the role cap are checked where roles are
 

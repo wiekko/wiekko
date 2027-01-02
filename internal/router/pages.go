@@ -20,9 +20,11 @@ func mountPages(mux *http.ServeMux, svc *service.Services, cookieSecure bool, ma
 	dashCtrl := controller.NewPageDashboard(svc.Dashboard, svc.Setting)
 	adminCtrl := controller.NewPageAdmin(svc.User, svc.Setting, svc.Invitation, svc.TwoFactor, svc.Audit, svc.Product)
 	userCtrl := controller.NewPageUser(svc.User, svc.PAT, svc.TwoFactor, svc.Product, svc.Notification).WithPublicURL(publicURL).WithExternal(svc.External, cookieSecure)
-	productCtrl := controller.NewPageProduct(svc.Product, svc.Dashboard, svc.Setting, svc.User, svc.Invitation, svc.Milestone, svc.Component, svc.Testing, svc.Backlog, svc.Category, svc.Constraint, svc.Discussion, svc.Audit, maxUploadBytes).WithBulk(svc.Bulk).WithExternal(svc.External)
+	productCtrl := controller.NewPageProduct(svc.Product, svc.Dashboard, svc.Setting, svc.User, svc.Invitation, svc.Milestone, svc.Component, svc.Testing, svc.Backlog, svc.Category, svc.Constraint, svc.Discussion, svc.Audit, maxUploadBytes).WithBulk(svc.Bulk).WithExternal(svc.External).WithTransfer(svc.Transfer)
 	productCtrl.UseDocuments(svc.Document)
 	upload := pageUpload(productCtrl)
+	// Pages of items transferred to another product lead there (FR-180).
+	pageAuthed := func(h http.Handler) http.Handler { return pageAuthed(productCtrl.FollowMoved(h)) }
 
 	// Public pages.
 	mux.HandleFunc("GET /login", loginCtrl.Show)

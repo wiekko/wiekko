@@ -957,12 +957,9 @@ func (c *PageProductController) resultPanelProps(r *http.Request, user *model.Us
 	}
 
 	var defects []productpage.ResultDefect
-	if len(result.DefectIDs) > 0 {
-		closed := c.closedStatusIDs(r, user, productID, "defect")
-		for _, id := range result.DefectIDs {
-			if d, err := c.backlog.GetDefect(r.Context(), user, productID, id); err == nil {
-				defects = append(defects, productpage.ResultDefect{ID: d.ID, Title: defectLabel(d), Closed: closed[d.StatusID]})
-			}
+	for _, id := range result.DefectIDs {
+		if d, err := c.backlog.NameDefect(r.Context(), user, productID, id); err == nil {
+			defects = append(defects, productpage.ResultDefect{ID: d.ID, Title: d.Label(), Closed: d.Closed})
 		}
 	}
 
@@ -1031,11 +1028,6 @@ func eventActorName(names map[string]string, userID string) string {
 	return "Unknown user"
 }
 
-// defectLabel names a defect by identifier and title, e.g. "DF-17 Login fails".
-func defectLabel(d *model.Defect) string {
-	return d.Identifier + " " + d.Title
-}
-
 // defectTitleMap resolves only the defects the given events actually reference.
 func (c *PageProductController) defectTitleMap(r *http.Request, user *model.User, productID string, events []*model.CampaignResultEvent) map[string]string {
 	titles := make(map[string]string)
@@ -1044,8 +1036,8 @@ func (c *PageProductController) defectTitleMap(r *http.Request, user *model.User
 			if titles[id] != "" {
 				continue
 			}
-			if d, err := c.backlog.GetDefect(r.Context(), user, productID, id); err == nil {
-				titles[id] = defectLabel(d)
+			if d, err := c.backlog.NameDefect(r.Context(), user, productID, id); err == nil {
+				titles[id] = d.Label()
 			}
 		}
 	}

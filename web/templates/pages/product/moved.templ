@@ -1,0 +1,38 @@
+// SPDX-FileCopyrightText: 2026 Jesco Freund (daemotron)
+// SPDX-License-Identifier: EUPL-1.2
+
+package product
+
+import (
+	"wiekko.net/internal/model"
+	"wiekko.net/web/templates"
+	layout "wiekko.net/web/templates/layout"
+	"wiekko.net/web/templates/ui"
+)
+
+// MovedPageProps describes an item that was transferred to a product the user
+// has no access to (FR-180).
+type MovedPageProps struct {
+	Meta        templates.PageMeta
+	DisplayName string
+	IsAdmin     bool
+	Product     *model.Product
+	Section     string // "requirements", "tasks" or "defects"
+	Identifier  string // the identifier it had here
+}
+
+// MovedPage says no more than that the item was moved.
+templ MovedPage(props MovedPageProps) {
+	@layout.AppLayout(layout.AppLayoutProps{
+		Meta:          props.Meta,
+		DisplayName:   props.DisplayName,
+		IsAdmin:       props.IsAdmin,
+		ActiveSection: props.Section,
+		ProductID:     props.Product.ID,
+		ProductName:   props.Product.Name,
+		WorkflowMode:  props.Product.WorkflowMode,
+	}) {
+		@ui.EmptyState("arrow-right-left", props.Identifier+" was moved to another product",
+			"You have no access to the product it is in now. Ask an owner of this product if you need it.", "", "")
+	}
+}

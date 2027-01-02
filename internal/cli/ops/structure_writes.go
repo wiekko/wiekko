@@ -229,7 +229,7 @@ func (s *Session) LinkCapability(ctx context.Context, in CapabilityLinks) (*Capa
 		if !identifierPattern.MatchString(ref) {
 			return nil, fmt.Errorf("%q is not an identifier like FR-12 or AC-3", ref)
 		}
-		r, err := s.C.Requirement(ctx, s.ProductID, ref)
+		r, err := s.fetchRequirement(ctx, ref)
 		if err == nil {
 			if r.Kind == "task" {
 				return nil, fmt.Errorf("%s is a task; only requirements and constraints link to capabilities", r.Identifier)

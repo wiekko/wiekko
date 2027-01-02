@@ -3,6 +3,8 @@
 
 package ops
 
+import "wiekko.net/internal/client"
+
 // Views are the results of operations. Their JSON form is the stable,
 // machine-readable output of the CLI (-o json) and of the MCP tools, so field
 // names only ever get added, never renamed or removed.
@@ -35,6 +37,8 @@ type RequirementSummary struct {
 // RequirementDetail is everything an agent needs to work on one item.
 type RequirementDetail struct {
 	RequirementSummary
+	// Moved is set for an item found in another product (FR-180).
+	Moved            *MovedFrom           `json:"moved,omitempty"`
 	Description      string               `json:"description"`
 	DefinitionOfDone string               `json:"definition_of_done,omitempty"`
 	Milestone        string               `json:"milestone,omitempty"`
@@ -103,6 +107,8 @@ type DefectSummary struct {
 // DefectDetail adds description, links, assignees and discussion.
 type DefectDetail struct {
 	DefectSummary
+	// Moved is set for a defect found in another product (FR-180).
+	Moved       *MovedFrom    `json:"moved,omitempty"`
 	Description string        `json:"description"`
 	Milestone   string        `json:"milestone,omitempty"`
 	Sprint      string        `json:"sprint,omitempty"`
@@ -179,9 +185,13 @@ type DefectRef struct {
 
 // setDefects fills in the result's defects, given the product's defect
 // identifiers by ID.
-func (r *ResultView) setDefects(ids []string, identifiers map[string]string) {
-	for _, id := range ids {
-		r.Defects = append(r.Defects, DefectRef{ID: id, Identifier: identifiers[id]})
+func (r *ResultView) setDefects(result client.CampaignResult, identifiers map[string]string) {
+	for i, id := range result.DefectIDs {
+		identifier := identifiers[id]
+		if identifier == "" && i < len(result.DefectIdentifiers) {
+			identifier = result.DefectIdentifiers[i] // transferred to another product since
+		}
+		r.Defects = append(r.Defects, DefectRef{ID: id, Identifier: identifier})
 	}
 	if len(r.Defects) > 0 {
 		r.DefectID, r.Defect = r.Defects[0].ID, r.Defects[0].Identifier

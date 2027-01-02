@@ -5,10 +5,14 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"wiekko.net/internal/middleware"
 	"wiekko.net/internal/model"
+	"wiekko.net/internal/service"
 )
 
 // refResolver turns an entity reference from the URL into the entity's ID.
@@ -40,6 +44,10 @@ func ResolveRefs(resolve refResolver, names ...string) func(http.Handler) http.H
 				}
 				id, err := resolve(r.Context(), user, productID, ref)
 				if err != nil {
+					if to := movedLocation(r, productID, name, ref, err); to != "" {
+						http.Redirect(w, r, to, http.StatusTemporaryRedirect)
+						return
+					}
 					writeServiceError(w, err)
 					return
 				}
@@ -48,4 +56,26 @@ func ResolveRefs(resolve refResolver, names ...string) func(http.Handler) http.H
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// movedLocation is where a read of an item that was transferred to another
+// product continues (FR-180), or "" if it does not: for users without access
+// there, and for writes, whose other references would mean something else in
+// the other product.
+func movedLocation(r *http.Request, productID, param, ref string, err error) string {
+	var moved *service.MovedError
+	if !errors.As(err, &moved) || moved.ProductID == "" || param != "id" || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
+		return ""
+	}
+	_, path, ok := strings.Cut(r.URL.EscapedPath(), "/products/"+url.PathEscape(productID)+"/")
+	if !ok {
+		return ""
+	}
+	parts := strings.Split(path, "/") // requirements/{id}/…
+	if len(parts) < 2 {
+		return ""
+	}
+	parts[1] = moved.ItemID
+	to := url.URL{Path: "/api/v1/products/" + moved.ProductID + "/" + strings.Join(parts, "/"), RawQuery: r.URL.RawQuery}
+	return to.String()
 }

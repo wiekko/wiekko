@@ -1,0 +1,204 @@
+// SPDX-FileCopyrightText: 2026 Jesco Freund (daemotron)
+// SPDX-License-Identifier: EUPL-1.2
+
+package patterns
+
+import (
+	"fmt"
+
+	"wiekko.net/web/templates"
+	"wiekko.net/web/templates/ui"
+)
+
+// Transferring items to another product (FR-180): from an item's page, or a
+// selection in a table as a bulk operation. Both open TransferConfirm, which
+// names the new identifiers and everything the items lose.
+
+// TransferButton opens the confirmation for a single item from its page.
+templ TransferButton(previewURL, itemID string) {
+	<button
+		type="button"
+		class="inline-flex items-center gap-2 rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-gray-300 ring-inset hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-100 dark:ring-gray-600 dark:hover:bg-gray-700"
+		title="Move to another product"
+		hx-post={ previewURL }
+		hx-vals={ templ.JSONString(map[string]string{"action": "transfer", "ids": itemID, "single": "true"}) }
+		hx-target="#modal"
+		hx-swap="innerHTML"
+	>
+		@ui.Icon("arrow-right-left", "sm")
+		Transfer
+	</button>
+}
+
+// TransferRow is one item of a transfer.
+type TransferRow struct {
+	Old, New, Title string
+	Along           bool   // moves because its parent does
+	Status          string // in the target
+	// Lost lists the values and links it does not keep.
+	Lost []string
+}
+
+// TransferChoice asks for a category of the target for the items of one
+// whose own has no counterpart.
+type TransferChoice struct {
+	Source  string // e.g. "FR — Functional requirements"
+	Name    string // form field
+	Options []templates.SelectOption
+	Value   string
+}
+
+// TransferConfirmProps configures the confirmation of a transfer.
+type TransferConfirmProps struct {
+	PreviewURL, ApplyURL string
+	// TableTarget is the table to re-render; empty from an item's page.
+	TableTarget    string
+	IDs, Selection string
+	State          string
+
+	Products []templates.SelectOption
+	Target   string // the chosen product, "" before choosing
+	Choices  []TransferChoice
+
+	Rows    []TransferRow
+	Refused []BulkRefusal
+	// Problem explains why the transfer cannot be previewed as chosen.
+	Problem string
+}
+
+const transferSelectClass = "mt-1 block w-full rounded-md border-0 py-1.5 pr-10 pl-3 text-sm text-gray-900 ring-1 ring-gray-300 ring-inset focus:ring-2 focus:ring-indigo-600 dark:bg-gray-800 dark:text-gray-100 dark:ring-gray-600"
+
+// TransferConfirm is the confirmation of a transfer (UC-91).
+templ TransferConfirm(props TransferConfirmProps) {
+	@ui.Modal(bulkConfirmID, "Transfer to another product", "lg") {
+		<form id="bulk-form" class="space-y-4">
+			<input type="hidden" name="action" value="transfer"/>
+			<input type="hidden" name="ids" value={ props.IDs }/>
+			<input type="hidden" name="selection" value={ props.Selection }/>
+			<input type="hidden" name="state" value={ props.State }/>
+			if props.TableTarget == "" {
+				<input type="hidden" name="single" value="true"/>
+			}
+			if len(props.Products) > 0 {
+				<div>
+					<label for="transfer-target" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Product</label>
+					@transferSelect(props, "transfer-target", "target") {
+						<option value="" selected?={ props.Target == "" } disabled>Choose a product</option>
+						for _, p := range props.Products {
+							<option value={ p.Value } selected?={ p.Value == props.Target }>{ p.Label }</option>
+						}
+					}
+				</div>
+			}
+			for i, c := range props.Choices {
+				<div>
+					<label for={ fmt.Sprintf("transfer-category-%d", i) } class="block text-sm font-medium text-gray-700 dark:text-gray-300">
+						{ "Category for items of “" + c.Source + "”, which that product does not have" }
+					</label>
+					@transferSelect(props, fmt.Sprintf("transfer-category-%d", i), c.Name) {
+						for _, o := range c.Options {
+							<option value={ o.Value } selected?={ o.Value == c.Value }>{ o.Label }</option>
+						}
+					}
+				</div>
+			}
+			if props.Problem != "" {
+				<p class="text-sm text-gray-700 dark:text-gray-300">{ props.Problem }</p>
+			}
+			if len(props.Rows) > 0 {
+				<div class="max-h-80 overflow-y-auto rounded-md ring-1 ring-gray-200 dark:ring-gray-700">
+					<table class="min-w-full text-left text-sm">
+						<thead class="sticky top-0 bg-gray-50 text-xs text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+							<tr>
+								<th scope="col" class="px-3 py-2 font-medium">Now</th>
+								<th scope="col" class="px-3 py-2 font-medium">New</th>
+								<th scope="col" class="px-3 py-2 font-medium">Item</th>
+							</tr>
+						</thead>
+						<tbody class="divide-y divide-gray-200 dark:divide-gray-700">
+							for _, row := range props.Rows {
+								<tr class="align-top">
+									<td class="whitespace-nowrap px-3 py-2 font-mono text-xs text-gray-500 dark:text-gray-400">{ row.Old }</td>
+									<td class="whitespace-nowrap px-3 py-2 font-mono text-xs text-gray-900 dark:text-gray-100">{ row.New }</td>
+									<td class="px-3 py-2 text-gray-700 dark:text-gray-300">
+										<div class="break-words">{ row.Title }</div>
+										<div class="text-xs text-gray-500 dark:text-gray-400">
+											if row.Status != "" {
+												{ "Arrives as “" + row.Status + "”" }
+											}
+											if row.Along {
+												<span>{ " · moves with its parent" }</span>
+											}
+										</div>
+										if len(row.Lost) > 0 {
+											<div class="mt-1 text-xs text-amber-800 dark:text-amber-300">
+												Not kept:
+												<ul class="list-disc pl-4">
+													for _, l := range row.Lost {
+														<li class="break-words">{ l }</li>
+													}
+												</ul>
+											</div>
+										}
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+				<p class="text-xs text-gray-500 dark:text-gray-400">
+					Comments, attachments and history move along. Except for assignees, what is not kept is listed in a comment on the item. Old identifiers keep leading to it.
+				</p>
+			}
+			for _, ref := range props.Refused {
+				<div class="rounded-md bg-amber-50 px-3 py-2 dark:bg-amber-900/20">
+					<p class="text-sm font-medium text-amber-800 dark:text-amber-300">
+						{ refusalHeading(len(ref.Items)) }
+						<span class="font-normal">{ ref.Reason }</span>
+					</p>
+					@bulkItemList(ref.Items)
+				</div>
+			}
+		</form>
+		<div class="mt-4 flex justify-end gap-3">
+			@ui.ModalCancelButton(bulkConfirmID)
+			if len(props.Rows) > 0 {
+				<button
+					type="button"
+					class={ ui.ConfirmButtonClass(ui.ConfirmNeutral) }
+					data-confirm-action
+					hx-post={ props.ApplyURL }
+					hx-include="#bulk-form"
+					if props.TableTarget != "" {
+						hx-target={ props.TableTarget }
+						hx-swap="innerHTML"
+					} else {
+						hx-swap="none"
+					}
+				>
+					if len(props.Rows) == 1 {
+						Transfer
+					} else {
+						{ fmt.Sprintf("Transfer %d", len(props.Rows)) }
+					}
+				</button>
+			}
+		</div>
+	}
+}
+
+// transferSelect is a select that previews again when it changes.
+templ transferSelect(props TransferConfirmProps, id, name string) {
+	<select
+		id={ id }
+		name={ name }
+		hx-post={ props.PreviewURL }
+		hx-trigger="change"
+		hx-include="#bulk-form"
+		hx-target="#modal"
+		hx-swap="innerHTML"
+		class={ transferSelectClass }
+	>
+		{ children... }
+	</select>
+}

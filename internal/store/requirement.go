@@ -316,8 +316,9 @@ func (s *requirementStore) NextSequenceNumber(ctx context.Context, productID str
 }
 
 // nextBacklogNumber returns the number after the highest one that any
-// requirement, task or defect of the product has: they share one sequence, so
-// that a number identifies only one of them (FR-176). Items from before that
+// requirement, task or defect of the product has, or had before it was
+// transferred to another product (FR-180): they share one sequence, so that a
+// number identifies only one of them (FR-176). Items from before that
 // may still share a number. No index spans both tables, so callers have to
 // hold the product's backlog sequence lock until they have inserted the item.
 func nextBacklogNumber(ctx context.Context, db *DB, productID string) (int, error) {
@@ -326,8 +327,10 @@ func nextBacklogNumber(ctx context.Context, db *DB, productID string) (int, erro
 		`SELECT COALESCE(MAX(n), 0) FROM (
 		     SELECT MAX(sequence_number) AS n FROM requirements WHERE product_id = ?
 		     UNION ALL
-		     SELECT MAX(sequence_number) AS n FROM defects WHERE product_id = ?) AS numbers`,
-		productID, productID).Scan(&highest)
+		     SELECT MAX(sequence_number) AS n FROM defects WHERE product_id = ?
+		     UNION ALL
+		     SELECT MAX(sequence_number) AS n FROM transferred_items WHERE product_id = ?) AS numbers`,
+		productID, productID, productID).Scan(&highest)
 	if err != nil {
 		return 0, err
 	}

@@ -43,8 +43,16 @@ func (e *TransportError) Error() string {
 
 func (e *TransportError) Unwrap() error { return e.Err }
 
-// IsNotFound reports whether err is an API 404.
-func IsNotFound(err error) bool { return hasStatus(err, http.StatusNotFound) }
+// IsNotFound reports whether err is an API 404, other than for an item that
+// was transferred to another product (IsMoved), whose message says so.
+func IsNotFound(err error) bool { return hasStatus(err, http.StatusNotFound) && !IsMoved(err) }
+
+// IsMoved reports whether err says that an item was transferred to another
+// product (FR-180).
+func IsMoved(err error) bool {
+	var ae *APIError
+	return errors.As(err, &ae) && ae.Code == "MOVED"
+}
 
 // IsUnauthorized reports whether err is an API 401, i.e. a missing, invalid,
 // expired or revoked token.
