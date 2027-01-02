@@ -41,6 +41,7 @@ type PageProductController struct {
 	discussion *service.DiscussionService
 	audit      *service.AuditService
 	bulk       *service.BulkService
+	external   *service.ExternalAuthService
 
 	// maxUploadBytes mirrors the router's cap so the upload form can state the
 	// limit and rejections can name it.
@@ -56,6 +57,13 @@ func NewPageProduct(product *service.ProductService, dashboard *service.Dashboar
 // tasks and defects tables (FR-130, FR-131).
 func (c *PageProductController) WithBulk(bulk *service.BulkService) *PageProductController {
 	c.bulk = bulk
+	return c
+}
+
+// WithExternal lets the team page take into account who signs in through an
+// external provider (FR-184).
+func (c *PageProductController) WithExternal(external *service.ExternalAuthService) *PageProductController {
+	c.external = external
 	return c
 }
 
@@ -1219,6 +1227,13 @@ func (c *PageProductController) buildTeamMembers(r *http.Request, user *model.Us
 		})
 	}
 
+	// Members who sign in through a provider that counts as a second factor
+	// need none here (FR-184).
+	var covered map[string]bool
+	if requires2FA && c.external.SecondFactor() {
+		covered, _ = c.external.ConnectedUsers(r.Context())
+	}
+
 	views := make([]productpage.TeamMemberView, 0, len(members))
 	for _, m := range members {
 		displayName := m.UserID
@@ -1227,7 +1242,7 @@ func (c *PageProductController) buildTeamMembers(r *http.Request, user *model.Us
 		if u, ok := userMap[m.UserID]; ok {
 			displayName = u.DisplayName
 			username = u.Username
-			missing2FA = requires2FA && !u.TOTPEnabled && active(m)
+			missing2FA = requires2FA && !u.HasSecondFactor() && !covered[u.ID] && active(m)
 		}
 		views = append(views, productpage.TeamMemberView{
 			UserID:      m.UserID,

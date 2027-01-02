@@ -23,11 +23,24 @@ type PageLoginController struct {
 	// showForgot links the password reset page, which exists only when the
 	// installation sends email.
 	showForgot bool
+	// external offers signing in through an external provider (FR-184).
+	external *service.ExternalAuthService
 }
 
 // NewPageLogin creates a PageLoginController. resets may be nil.
 func NewPageLogin(auth *service.AuthService, settings *service.SettingService, resets *service.PasswordResetService, cookieSecure bool) *PageLoginController {
 	return &PageLoginController{auth: auth, settings: settings, cookieSecure: cookieSecure, showForgot: resets.Enabled()}
+}
+
+// WithExternal offers signing in through an external provider, if there is one.
+func (c *PageLoginController) WithExternal(external *service.ExternalAuthService) *PageLoginController {
+	c.external = external
+	return c
+}
+
+func (c *PageLoginController) pageProps(r *http.Request, message string) login.LoginPageProps {
+	selfReg, _ := c.settings.Get(r.Context(), "self_registration_enabled")
+	return login.LoginPageProps{ShowRegister: selfReg == "true", ShowForgot: c.showForgot, Provider: c.external.Name(), Error: message}
 }
 
 // Show renders the login page. Already-authenticated users are redirected to /.
@@ -37,10 +50,8 @@ func (c *PageLoginController) Show(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	selfReg, _ := c.settings.Get(r.Context(), "self_registration_enabled")
-
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_ = login.LoginPage(selfReg == "true", c.showForgot, "").Render(r.Context(), w)
+	_ = login.LoginPage(c.pageProps(r, "")).Render(r.Context(), w)
 }
 
 // Login handles POST /login. Authenticates the user and redirects to /.
@@ -74,6 +85,16 @@ func (c *PageLoginController) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	c.finishLogin(w, r, result.SessionID)
+}
+
+// ShowTOTP handles GET /login/totp: people who came back from an external
+// provider continue here with the second step.
+func (c *PageLoginController) ShowTOTP(w http.ResponseWriter, r *http.Request) {
+	if cookie, err := r.Cookie(challengeCookieName); err != nil || cookie.Value == "" {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+	c.renderTOTPForm(w, r, "")
 }
 
 // LoginTOTP handles POST /login/totp, the second login step for users with
@@ -151,6 +172,17 @@ func (c *PageLoginController) clearChallengeCookie(w http.ResponseWriter) {
 
 // finishLogin sets the session cookie and sends the browser to the dashboard.
 func (c *PageLoginController) finishLogin(w http.ResponseWriter, r *http.Request, sessionID string) {
+	c.setSessionCookie(w, sessionID)
+
+	if r.Header.Get("HX-Request") == "true" {
+		w.Header().Set("HX-Redirect", "/")
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (c *PageLoginController) setSessionCookie(w http.ResponseWriter, sessionID string) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     "wiekko_session",
 		Value:    sessionID,
@@ -159,13 +191,6 @@ func (c *PageLoginController) finishLogin(w http.ResponseWriter, r *http.Request
 		Secure:   c.cookieSecure,
 		SameSite: http.SameSiteStrictMode,
 	})
-
-	if r.Header.Get("HX-Request") == "true" {
-		w.Header().Set("HX-Redirect", "/")
-		w.WriteHeader(http.StatusOK)
-		return
-	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 func (c *PageLoginController) renderTOTPForm(w http.ResponseWriter, r *http.Request, message string) {
@@ -198,18 +223,16 @@ func (c *PageLoginController) renderLoginError(w http.ResponseWriter, r *http.Re
 // renderLoginErrorStatus is renderLoginError with the status of a full-page
 // answer; the htmx fragment is always sent with 200 (see below).
 func (c *PageLoginController) renderLoginErrorStatus(w http.ResponseWriter, r *http.Request, message string, status int) {
-	selfReg, _ := c.settings.Get(r.Context(), "self_registration_enabled")
-
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if r.Header.Get("HX-Request") == "true" {
 		// Return just the form fragment for htmx swap. It must be 2xx: htmx's
 		// default responseHandling drops the body of any 4xx, which would leave
 		// the user with no error message at all.
-		_ = login.LoginForm(selfReg == "true", message).Render(r.Context(), w)
+		_ = login.LoginForm(message).Render(r.Context(), w)
 		return
 	}
 	w.WriteHeader(status)
-	_ = login.LoginPage(selfReg == "true", c.showForgot, message).Render(r.Context(), w)
+	_ = login.LoginPage(c.pageProps(r, message)).Render(r.Context(), w)
 }
 
 // Logout handles POST /logout. Validates the CSRF token from the form,

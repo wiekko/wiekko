@@ -307,6 +307,10 @@ func writeAccountError(w http.ResponseWriter, code string, err error) {
 		httputil.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", message)
 		return
 	}
+	if errors.Is(err, service.ErrConfirmationRequired) {
+		httputil.Error(w, http.StatusForbidden, "CONFIRMATION_REQUIRED", message)
+		return
+	}
 	httputil.Error(w, http.StatusBadRequest, code, message)
 }
 

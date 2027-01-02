@@ -29,6 +29,7 @@ type PATService struct {
 	// provider checks the password that confirms far-reaching tokens; nil
 	// skips the confirmation.
 	provider auth.Provider
+	sessions store.SessionStore
 }
 
 // ErrPasswordRequired is returned when an action needs the current password
@@ -88,7 +89,7 @@ func (s *PATService) Create(ctx context.Context, user *model.User, in CreatePATI
 	// such a token, so the password is asked for again. A request made with a
 	// token is bounded by that token instead (SubsetOf, below).
 	if access.FromContext(ctx) == nil && (grants[access.Account] > access.None || grants[access.Admin] > access.None) {
-		if err := confirmPassword(s.provider, user, in.Password); err != nil {
+		if err := confirmIdentity(ctx, s.provider, s.sessions, user, in.Password); err != nil {
 			return nil, err
 		}
 	}
@@ -134,22 +135,6 @@ func (s *PATService) Create(ctx context.Context, user *model.User, in CreatePATI
 		return nil, fmt.Errorf("store token: %w", err)
 	}
 	return &CreatePATResult{RawToken: rawToken, PAT: pat}, nil
-}
-
-// confirmPassword checks the password a user re-entered to confirm a sensitive
-// action. Providers that do not manage passwords (external sign-in) cannot
-// check one, so there the session has to do.
-func confirmPassword(provider auth.Provider, user *model.User, password string) error {
-	if provider == nil || !provider.SupportsPasswordChange() {
-		return nil
-	}
-	if password == "" {
-		return ErrPasswordRequired
-	}
-	if err := provider.VerifyPassword(password, user.PasswordHash); err != nil {
-		return ErrIncorrectPassword
-	}
-	return nil
 }
 
 // checkProducts validates the products a token is restricted to and returns

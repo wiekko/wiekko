@@ -1,0 +1,123 @@
+// SPDX-FileCopyrightText: 2026 Jesco Freund (daemotron)
+// SPDX-License-Identifier: EUPL-1.2
+
+package user
+
+import "wiekko.net/web/templates/ui"
+
+// ConfirmProps says how the user confirms something sensitive: with the
+// password or, without one, by having signed in at the external provider again
+// (FR-184).
+type ConfirmProps struct {
+	HasPassword bool
+	// Provider is the name of the provider the account is connected to.
+	Provider string
+	// Confirmed: the user has just signed in there again.
+	Confirmed bool
+}
+
+// Ready reports whether the form can be submitted, with the password entered
+// if there is one.
+func (p ConfirmProps) Ready() bool { return p.HasPassword || p.Confirmed }
+
+// confirmAtProvider is shown in place of a password field to users without a
+// password. returnTo is "profile" or "tokens". It must not stand inside a form
+// with hx-confirm, whose question the button would ask as well.
+templ confirmAtProvider(p ConfirmProps, returnTo string) {
+	if p.Confirmed {
+		<p class="text-sm text-emerald-700 dark:text-emerald-400">You have confirmed with { p.Provider } that it is you. This lasts for a few minutes.</p>
+	} else if p.Provider != "" {
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<p class="text-sm text-gray-500 dark:text-gray-400">You have no password, so sign in with { p.Provider } again to confirm that it is you.</p>
+			@ui.Button(ui.ButtonProps{
+				Label:   "Confirm with " + p.Provider,
+				Variant: "secondary",
+				Size:    "md",
+				HxPost:  "/user/profile/provider/confirm",
+				HxSwap:  "none",
+				Attrs: templ.Attributes{
+					"hx-vals":   `{"return_to":"` + returnTo + `"}`,
+					"hx-params": "return_to",
+				},
+			})
+		</div>
+	} else {
+		<p class="text-sm text-gray-500 dark:text-gray-400">You have no password. Ask an administrator to set one for you.</p>
+	}
+}
+
+// ProviderCardProps drives the card for the external sign-in provider.
+type ProviderCardProps struct {
+	Name string
+	// ConnectedAt is empty for an account that is not connected.
+	ConnectedAt string
+	Confirm     ConfirmProps
+	Feedback    string
+	IsError     bool
+}
+
+// ProviderCard connects the account to the external sign-in provider or
+// disconnects it. Returned as fragment on htmx updates.
+templ ProviderCard(props ProviderCardProps) {
+	<div id="provider-card">
+		@ui.Card() {
+			@ui.CardHeader("Sign In with " + props.Name) {
+			}
+			@ui.CardBody() {
+				<div class="space-y-4">
+					if props.ConnectedAt != "" {
+						<div class="flex flex-wrap items-center justify-between gap-4">
+							<div>
+								<p class="text-sm font-medium text-gray-900 dark:text-gray-100">Connected since { formatDate(props.ConnectedAt) }</p>
+								<p class="text-sm text-gray-500 dark:text-gray-400">
+									if props.Confirm.HasPassword {
+										You can sign in with { props.Name } or with your password.
+									} else {
+										This is your only way to sign in. To disconnect it, set a password first.
+									}
+								</p>
+							</div>
+							if props.Confirm.HasPassword {
+								<form
+									hx-post="/user/profile/provider/disconnect"
+									hx-target="#provider-card"
+									hx-swap="outerHTML"
+									{ ui.Confirm(ui.ConfirmDanger, "Disconnect "+props.Name, "Disconnect", "Disconnect your account from "+props.Name+"? You then sign in with your password only.")... }
+								>
+									@ui.Button(ui.ButtonProps{
+										Label:   "Disconnect",
+										Variant: "secondary",
+										Size:    "md",
+										Type:    "submit",
+									})
+								</form>
+							}
+						</div>
+					} else {
+						<p class="text-sm text-gray-500 dark:text-gray-400">Connect your account to sign in with { props.Name } instead of your password. Your password keeps working.</p>
+						if props.Confirm.HasPassword {
+							<form class="space-y-4" hx-post="/user/profile/provider/connect" hx-target="#provider-card" hx-swap="outerHTML">
+								@ui.TextInput(ui.InputProps{
+									ID:       "provider-password",
+									Name:     "password",
+									Label:    "Current Password",
+									Type:     "password",
+									Required: true,
+								})
+								<div class="flex justify-end">
+									@ui.Button(ui.ButtonProps{
+										Label:   "Connect",
+										Variant: "primary",
+										Size:    "md",
+										Type:    "submit",
+									})
+								</div>
+							</form>
+						}
+					}
+					@Feedback(props.Feedback, props.IsError)
+				</div>
+			}
+		}
+	</div>
+}

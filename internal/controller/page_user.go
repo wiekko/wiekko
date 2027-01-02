@@ -31,6 +31,9 @@ type PageUserController struct {
 	// publicURL is the configured address of the server; empty: the one the
 	// request used.
 	publicURL string
+	// external is the external sign-in provider, if any (FR-184).
+	external     *service.ExternalAuthService
+	cookieSecure bool
 }
 
 // NewPageUser creates a PageUserController.
@@ -80,6 +83,7 @@ func (c *PageUserController) Profile(w http.ResponseWriter, r *http.Request) {
 		User:        user,
 		TwoFactor:   c.twoFactorCard(r, user, false),
 		SoleOwnerOf: soleOwnerOf,
+		Provider:    c.providerCard(r, user),
 
 		Notifications: notifications,
 	}).Render(r.Context(), w)
@@ -130,25 +134,34 @@ func (c *PageUserController) ChangePassword(w http.ResponseWriter, r *http.Reque
 	newPassword := r.FormValue("new_password")
 	confirmPassword := r.FormValue("confirm_password")
 
-	if oldPassword == "" || newPassword == "" {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_ = userpage.PasswordCard("All password fields are required.", true).Render(r.Context(), w)
+	card := userpage.PasswordCardProps{Confirm: c.confirmProps(r, user), IsError: true}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+
+	if oldPassword == "" && user.HasPassword() || newPassword == "" {
+		card.Feedback = "All password fields are required."
+		_ = userpage.PasswordCard(card).Render(r.Context(), w)
 		return
 	}
 	if newPassword != confirmPassword {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_ = userpage.PasswordCard("New passwords do not match.", true).Render(r.Context(), w)
+		card.Feedback = "New passwords do not match."
+		_ = userpage.PasswordCard(card).Render(r.Context(), w)
 		return
 	}
 
 	if err := c.user.ChangePassword(r.Context(), user.ID, oldPassword, newPassword, currentSessionID(r)); err != nil {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_ = userpage.PasswordCard(errorText(err), true).Render(r.Context(), w)
+		card.Feedback = errorText(err)
+		_ = userpage.PasswordCard(card).Render(r.Context(), w)
+		return
+	}
+	if !user.HasPassword() {
+		// Their first one: every form on the page asks for it from now on.
+		w.Header().Set("HX-Redirect", "/user/profile?notice="+noticePasswordSet)
+		w.WriteHeader(http.StatusOK)
 		return
 	}
 
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_ = userpage.PasswordCard("Password changed successfully. You were signed out on all other devices.", false).Render(r.Context(), w)
+	card.Feedback, card.IsError = "Password changed successfully. You were signed out on all other devices.", false
+	_ = userpage.PasswordCard(card).Render(r.Context(), w)
 }
 
 // ReplacePasswordPage renders GET /user/password: users who signed in with a
@@ -252,7 +265,7 @@ func (c *PageUserController) tokenViews(r *http.Request, user *model.User) []use
 // tokenForm prepares the create token form: the products the user can
 // restrict a token to and the instance's lifetime limit.
 func (c *PageUserController) tokenForm(r *http.Request, user *model.User) userpage.CreateTokenFormProps {
-	form := userpage.CreateTokenFormProps{IsAdmin: user.IsAdmin, Grants: access.Grants{}}
+	form := userpage.CreateTokenFormProps{IsAdmin: user.IsAdmin, Grants: access.Grants{}, Confirm: c.confirmProps(r, user)}
 	if products, err := c.product.ListWithRoles(r.Context(), user); err == nil {
 		for _, p := range products {
 			form.Products = append(form.Products, userpage.ProductOption{ID: p.Product.ID, Name: p.Product.Name})

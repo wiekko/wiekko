@@ -26,6 +26,7 @@ type Store struct {
 	Setting            SettingStore
 	Invitation         InvitationStore
 	PasswordReset      PasswordResetStore
+	External           ExternalStore
 	ProductRole        ProductRoleStore
 	Product            ProductStore
 	Component          ComponentStore
@@ -67,6 +68,7 @@ func New(conn *sql.DB, dialect Dialect, keys *crypto.KeyRing) *Store {
 		Setting:            &settingStore{db: db},
 		Invitation:         &invitationStore{db: db, keys: keys},
 		PasswordReset:      &passwordResetStore{db: db},
+		External:           &externalStore{db: db, keys: keys},
 		ProductRole:        &productRoleStore{db: db},
 		Product:            &productStore{db: db},
 		Component:          &componentStore{db: db},

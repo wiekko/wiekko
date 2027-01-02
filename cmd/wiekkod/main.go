@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"wiekko.net/internal/auth/builtin"
+	"wiekko.net/internal/auth/oidc"
 	"wiekko.net/internal/config"
 	"wiekko.net/internal/crypto"
 	"wiekko.net/internal/database"
@@ -128,6 +129,19 @@ func run() int {
 		slog.Info("mail disabled: invitations are links only, and there is no password reset by email")
 	}
 	svc := service.NewWithMail(st, provider, cfg, blobs, sender)
+
+	// Sign-in through an external provider (FR-184). It is first contacted when
+	// someone uses it, so the server also starts while the provider is down.
+	if cfg.OIDC.Enabled() {
+		external, err := oidc.New(cfg.OIDC, cfg.PublicURL)
+		if err != nil {
+			slog.Error("failed to set up the external sign-in provider", "err", err)
+			return 1
+		}
+		svc.External.UseProvider(external)
+		slog.Info("external sign-in enabled", "issuer", external.Issuer(), "redirect_url", external.RedirectURL(),
+			"second_factor", cfg.OIDC.SecondFactor)
+	}
 
 	// Read the 2FA enforcement settings once, so that they are known even if
 	// the database cannot be reached later (see TwoFactorService.LoadPolicy).
@@ -312,6 +326,9 @@ func cleanup(ctx context.Context, st *store.Store, notifications *service.Notifi
 			}
 			if err := st.PasswordReset.DeleteExpired(context.Background()); err != nil {
 				slog.Error("password reset link cleanup failed", "err", err)
+			}
+			if err := st.External.DeleteExpiredFlows(context.Background()); err != nil {
+				slog.Error("external sign-in cleanup failed", "err", err)
 			}
 			if err := notifications.DeleteExpired(context.Background()); err != nil {
 				slog.Error("notification cleanup failed", "err", err)

@@ -69,11 +69,7 @@ func NewKeyRing(jsonConfig string) (*KeyRing, error) {
 	}
 
 	// Derive a separate HMAC key from the active key.
-	mac := hmac.New(sha256.New, keys[0].Raw)
-	mac.Write([]byte("blind-index"))
-	hmacKey := mac.Sum(nil)
-
-	return &KeyRing{keys: keys, hmacKey: hmacKey}, nil
+	return &KeyRing{keys: keys, hmacKey: deriveHMACKey(keys[0].Raw)}, nil
 }
 
 // boundPrefix marks a ciphertext that is bound to a context (EncryptFor). It
@@ -177,9 +173,31 @@ func (kr *KeyRing) open(ciphertext string, keyID string, aad []byte) (string, er
 // BlindIndex computes a deterministic HMAC-SHA256 blind index for equality lookups.
 // Returns a hex-encoded string.
 func (kr *KeyRing) BlindIndex(value string) string {
-	mac := hmac.New(sha256.New, kr.hmacKey)
+	return blindIndex(kr.hmacKey, value)
+}
+
+// BlindIndexes returns every lookup hash value may have been stored under: the
+// one BlindIndex returns first, then those of the older keys. Lookups that have
+// to survive a key rotation match any of them.
+func (kr *KeyRing) BlindIndexes(value string) []string {
+	out := make([]string, 0, len(kr.keys))
+	for _, k := range kr.keys {
+		out = append(out, blindIndex(deriveHMACKey(k.Raw), value))
+	}
+	return out
+}
+
+func blindIndex(hmacKey []byte, value string) string {
+	mac := hmac.New(sha256.New, hmacKey)
 	mac.Write([]byte(value))
 	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// deriveHMACKey derives the blind index key from an encryption key.
+func deriveHMACKey(raw []byte) []byte {
+	mac := hmac.New(sha256.New, raw)
+	mac.Write([]byte("blind-index"))
+	return mac.Sum(nil)
 }
 
 // findKey looks up a key by its ID.

@@ -54,7 +54,7 @@ func (s *NotificationService) filter(ctx context.Context, user *model.User) stor
 	f := store.NotificationFilter{
 		UserID:      user.ID,
 		MembersOnly: !user.IsAdmin,
-		NoTwoFactor: !user.TOTPEnabled && !access.ViaToken(ctx),
+		NoTwoFactor: !user.HasSecondFactor() && !access.ViaToken(ctx),
 	}
 	if r := access.FromContext(ctx); r != nil {
 		if r.ProductsRestricted {

@@ -339,7 +339,7 @@ func (s *ProductService) Update(ctx context.Context, user *model.User, productID
 			return fmt.Errorf("defects and documents cannot share the prefix %q", product.DefectPrefix)
 		}
 		if input.TwoFactorRequired != nil {
-			if *input.TwoFactorRequired && !product.TwoFactorRequired && !user.TOTPEnabled {
+			if *input.TwoFactorRequired && !product.TwoFactorRequired && !user.HasSecondFactor() {
 				return ErrOwnTwoFactorRequired
 			}
 			product.TwoFactorRequired = *input.TwoFactorRequired
@@ -480,7 +480,7 @@ func (s *ProductService) ListWithRoles(ctx context.Context, user *model.User) ([
 // markTwoFactorLocked flags the products the user cannot open for lack of
 // 2FA, mirroring Authorizer.checkTwoFactor.
 func markTwoFactorLocked(ctx context.Context, user *model.User, list []ProductWithRole) []ProductWithRole {
-	if user.TOTPEnabled || access.ViaToken(ctx) {
+	if user.HasSecondFactor() || access.ViaToken(ctx) {
 		return list
 	}
 	for i := range list {

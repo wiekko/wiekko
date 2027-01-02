@@ -1,0 +1,45 @@
+// SPDX-FileCopyrightText: 2026 Jesco Freund (daemotron)
+// SPDX-License-Identifier: EUPL-1.2
+
+package login
+
+import (
+	"wiekko.net/web/templates"
+	layout "wiekko.net/web/templates/layout"
+	"wiekko.net/web/templates/ui"
+)
+
+// providerButton offers the external sign-in provider (FR-184) below a form.
+templ providerButton(href, label string) {
+	<div class="mt-6 space-y-6" data-external-sign-in>
+		<div class="flex items-center gap-3 text-sm text-gray-500 dark:text-gray-400">
+			<span class="h-px flex-1 bg-gray-200 dark:bg-gray-700"></span>
+			or
+			<span class="h-px flex-1 bg-gray-200 dark:bg-gray-700"></span>
+		</div>
+		<div class="grid">
+			@ui.LinkButton(href, label, "secondary", "md")
+		</div>
+	</div>
+}
+
+// ContinuePage is shown for a moment on the way back from the provider. The
+// Refresh header moves on; the link is there should a browser ignore it.
+templ ContinuePage(target string) {
+	@layout.AuthLayout(templates.PageMeta{Title: "One moment"}) {
+		<p class="text-center text-sm text-gray-600 dark:text-gray-400">
+			<a href={ templ.SafeURL(target) } class="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300">Continue</a>
+		</p>
+	}
+}
+
+// ExternalFailedPage says why a trip to the provider led to nothing, and
+// offers the way back.
+templ ExternalFailedPage(title, message, href, label string) {
+	@layout.AuthLayout(templates.PageMeta{Title: title}) {
+		<p class="text-sm text-gray-600 dark:text-gray-400" role="alert">{ message }</p>
+		<p class="mt-6 text-center text-sm">
+			<a href={ templ.SafeURL(href) } class="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300">{ label }</a>
+		</p>
+	}
+}

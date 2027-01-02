@@ -148,6 +148,8 @@ func writeTOTPError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, service.ErrIncorrectPassword):
 		httputil.Error(w, http.StatusBadRequest, "INVALID_PASSWORD", errorText(err))
+	case errors.Is(err, service.ErrConfirmationRequired):
+		httputil.Error(w, http.StatusForbidden, "CONFIRMATION_REQUIRED", errorText(err))
 	case errors.Is(err, service.ErrInvalidTOTPCode):
 		httputil.Error(w, http.StatusBadRequest, "INVALID_TOTP_CODE", errorText(err))
 	case errors.Is(err, service.ErrTOTPEnforced):

@@ -63,6 +63,8 @@ type CreateTokenFormProps struct {
 	Grants           access.Grants
 	RoleCap          string
 	RestrictProducts bool
+	// Confirm says how account and administration access are confirmed.
+	Confirm ConfirmProps
 }
 
 // scopeRow describes one scope in the create token form.
@@ -317,8 +319,12 @@ templ CreateTokenForm(props CreateTokenFormProps) {
 				<p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Write includes read. Presets never grant account or administration access.</p>
 			</fieldset>
 			<div>
-				<label for="token-password" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Your Password</label>
-				<input type="password" id="token-password" name="password" autocomplete="current-password" class={ fieldClass }/>
+				if props.Confirm.HasPassword {
+					<label for="token-password" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Your Password</label>
+					<input type="password" id="token-password" name="password" autocomplete="current-password" class={ fieldClass }/>
+				} else {
+					@confirmAtProvider(props.Confirm, "tokens")
+				}
 				<p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Only needed to grant account or administration access.</p>
 			</div>
 			<div>

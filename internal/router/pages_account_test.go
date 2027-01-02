@@ -56,6 +56,12 @@ func newAccountEnv(t *testing.T, driver string, db *sql.DB) *accountEnv {
 // none), with links to accountEnvURL.
 func newAccountEnvWithMail(t *testing.T, driver string, db *sql.DB, sender mail.Sender) *accountEnv {
 	t.Helper()
+	return newAccountEnvWithConfig(t, driver, db, sender, func(*config.Config) {})
+}
+
+// newAccountEnvWithConfig is newAccountEnvWithMail with settings of its own.
+func newAccountEnvWithConfig(t *testing.T, driver string, db *sql.DB, sender mail.Sender, change func(*config.Config)) *accountEnv {
+	t.Helper()
 	raw := make([]byte, 32)
 	for i := range raw {
 		raw[i] = byte(i)
@@ -72,6 +78,7 @@ func newAccountEnvWithMail(t *testing.T, driver string, db *sql.DB, sender mail.
 	if sender != nil {
 		cfg.PublicURL = accountEnvURL
 	}
+	change(cfg)
 	st := store.New(db, store.Dialect(driver), keys)
 	svc := service.NewWithMail(st, builtin.New(st.User, cfg.PBKDF2Iterations), cfg, blobs, sender)
 

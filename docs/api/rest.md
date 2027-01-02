@@ -63,7 +63,9 @@ request:
 
 All fields but `name` are optional; leave out `products` for a token that reaches every product of its
 user. A request made with a web session has to add `"password"`, the user's current password, to grant
-the `account` or `admin` scope; so does `POST /api/v1/user/me/delete`. The response contains the token once, as `raw_token`. A request made with a token can only create
+the `account` or `admin` scope; so does `POST /api/v1/user/me/delete`. Users without a password
+confirm at their [sign-in provider](#external-sign-in) instead; until they have, the answer is
+`403 CONFIRMATION_REQUIRED`. The response contains the token once, as `raw_token`. A request made with a token can only create
 tokens that are narrower than its own. If the instance limits the token lifetime, `expires_at` is required
 and must lie within the limit. `GET /api/v1/user/me/tokens` lists the tokens with their restrictions, and
 `DELETE /api/v1/user/me/tokens/{id}` revokes one.
@@ -283,6 +285,27 @@ for a password set with `POST /api/v1/admin/users/{id}/password` for another use
   out, and the change itself: `POST /api/v1/user/me/password` with `old_password` and a different
   `new_password`.
 - Access tokens are not affected.
+
+### External sign-in
+
+If the server has an external sign-in provider, users can connect their account to it. Signing in there
+takes a browser, so the API has no sign-in of its own for it: programs use access tokens.
+
+- `GET /api/v1/user/me/external-sign-in` (`account:read`) tells how things stand: `available`, `provider`
+  (its name), `connected`, `connected_at`, `has_password`, and `confirmed` (see below).
+- `POST /api/v1/user/me/external-sign-in/connect` with the user's `password` starts connecting. The answer
+  has an `authorization_url` to open in the same browser within `expires_in` seconds, and sets a cookie that
+  the way back needs.
+- `POST /api/v1/user/me/external-sign-in/confirm` works the same way, without a password: users who have
+  none sign in at the provider again. For five minutes after that, `confirmed` is `true` and the session may
+  do what otherwise needs the password: create tokens with the `account` or `admin` scope, turn 2FA off,
+  delete the account, and set a first password with `POST /api/v1/user/me/password`, without
+  `old_password`.
+- `DELETE /api/v1/user/me/external-sign-in` (`account:write`) disconnects. It is refused with
+  `409 ONLY_WAY_TO_SIGN_IN` while the user has no password.
+
+`connect` and `confirm` need a web session; with an access token they answer `403 SESSION_REQUIRED`. Without
+a provider, all but the first answer `404 NOT_AVAILABLE`.
 
 ### Deleting and locking accounts
 

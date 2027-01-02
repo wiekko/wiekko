@@ -52,6 +52,7 @@ func passwordChangeExempt(r *http.Request) bool {
 		p == "/logout",
 		p == "/login",
 		p == "/login/totp",
+		strings.HasPrefix(p, "/login/oidc"),
 		p == "/api/v1/user/me/password",
 		p == "/api/v1/auth/login",
 		p == "/api/v1/auth/login/totp",

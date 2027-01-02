@@ -23,6 +23,7 @@ func mountAPIv1(mux *http.ServeMux, svc *service.Services, cookieSecure bool) ma
 	userCtrl := controller.NewUser(svc.User)
 	patCtrl := controller.NewPAT(svc.PAT)
 	totpCtrl := controller.NewTOTP(svc.TwoFactor)
+	externalCtrl := controller.NewExternal(svc.External, cookieSecure)
 	adminCtrl := controller.NewAdmin(svc.User, svc.Setting)
 	invCtrl := controller.NewInvitation(svc.Invitation)
 	productCtrl := controller.NewProduct(svc.Product, svc.User)
@@ -75,6 +76,12 @@ func mountAPIv1(mux *http.ServeMux, svc *service.Services, cookieSecure bool) ma
 	api.authed("PATCH /user/me", need(access.W(access.Account)), csrf(http.HandlerFunc(userCtrl.UpdateMe)))
 	api.authed("POST /user/me/password", need(access.W(access.Account)), csrf(http.HandlerFunc(userCtrl.ChangePassword)))
 	api.authed("POST /user/me/delete", need(access.W(access.Account)), csrf(http.HandlerFunc(userCtrl.RequestDeletion)))
+
+	// Connection to the external sign-in provider (FR-184).
+	api.authed("GET /user/me/external-sign-in", need(access.R(access.Account)), http.HandlerFunc(externalCtrl.Status))
+	api.authed("POST /user/me/external-sign-in/connect", need(access.W(access.Account)), csrf(http.HandlerFunc(externalCtrl.Connect)))
+	api.authed("POST /user/me/external-sign-in/confirm", need(access.W(access.Account)), csrf(http.HandlerFunc(externalCtrl.Confirm)))
+	api.authed("DELETE /user/me/external-sign-in", need(access.W(access.Account)), csrf(http.HandlerFunc(externalCtrl.Disconnect)))
 
 	// Personal access tokens (authenticated).
 	// Two-factor authentication (authenticated).

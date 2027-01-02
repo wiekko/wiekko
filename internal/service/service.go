@@ -20,6 +20,9 @@ type Services struct {
 	PAT        *PATService
 	Setting    *SettingService
 	Invitation *InvitationService
+	// External is sign-in through an external provider; it is off until
+	// UseProvider is called.
+	External *ExternalAuthService
 	// PasswordReset is enabled only when Mail is.
 	PasswordReset *PasswordResetService
 	// Mail delivers invitation and password reset emails; run Mail.Run in the
@@ -101,6 +104,7 @@ func NewWithMail(st *store.Store, provider auth.Provider, cfg *config.Config, bl
 		productRoles: st.ProductRole,
 		products:     st.Product,
 		provider:     provider,
+		sessions:     st.Session,
 		limiter:      newAttemptLimiter(secondFactorMaxFailures, SecondFactorFailureWindow),
 	}
 
@@ -142,23 +146,38 @@ func NewWithMail(st *store.Store, provider auth.Provider, cfg *config.Config, bl
 		products:     st.Product,
 		productRoles: st.ProductRole,
 		audit:        st.Audit,
+		external:     st.External,
 		provider:     provider,
 		regLimiter:   newAttemptLimiter(registrationMaxPerAddress, RegistrationWindow),
+	}
+
+	authSvc := &AuthService{
+		tx:             st.Tx,
+		users:          st.User,
+		sessions:       st.Session,
+		pats:           st.PAT,
+		provider:       provider,
+		cfg:            cfg,
+		twoFactor:      twoFactorSvc,
+		twoFactorStore: st.TwoFactor,
+		limiter:        newLoginLimiter(),
 	}
 
 	return &Services{
 		Changes: st.Changes,
 		Mail:    mailer,
-		Auth: &AuthService{
-			tx:             st.Tx,
-			users:          st.User,
-			sessions:       st.Session,
-			pats:           st.PAT,
-			provider:       provider,
-			cfg:            cfg,
-			twoFactor:      twoFactorSvc,
-			twoFactorStore: st.TwoFactor,
-			limiter:        newLoginLimiter(),
+		Auth:    authSvc,
+		External: &ExternalAuthService{
+			tx:           st.Tx,
+			external:     st.External,
+			users:        st.User,
+			sessions:     st.Session,
+			settings:     st.Setting,
+			builtin:      provider,
+			auth:         authSvc,
+			accounts:     userSvc,
+			limiter:      newAttemptLimiter(externalStartsPerAddress, externalStartWindow),
+			secondFactor: cfg.OIDC.SecondFactor,
 		},
 		TwoFactor: twoFactorSvc,
 		User:      userSvc,
@@ -176,6 +195,7 @@ func NewWithMail(st *store.Store, provider auth.Provider, cfg *config.Config, bl
 			pats:         st.PAT,
 			productRoles: st.ProductRole,
 			settings:     st.Setting,
+			sessions:     st.Session,
 			provider:     provider,
 		},
 		Setting: settingSvc,

@@ -9,7 +9,7 @@ import "wiekko.net/web/templates"
 // Toasts are injected via htmx OOB swaps targeting this container.
 //
 // A notice for the page (templates.NoticeFrom, e.g. why a form redirected
-// here) is rendered into it as a warning toast, and the ?notice= parameter
+// here) is rendered into it as a toast, and the ?notice= parameter
 // that carried it is taken out of the address bar, so reloading the page or
 // copying its address does not repeat it.
 //
@@ -19,7 +19,7 @@ import "wiekko.net/web/templates"
 templ ToastContainer() {
 	<div id="toast-container" class="pointer-events-none fixed right-0 top-0 z-50 flex flex-col items-end gap-2 p-4">
 		if notice := templates.NoticeFrom(ctx); notice != "" {
-			@Toast(notice, "warning")
+			@Toast(notice, templates.NoticeVariant(ctx))
 		}
 	</div>
 	if templates.NoticeFrom(ctx) != "" {

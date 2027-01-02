@@ -70,7 +70,9 @@ func (c *UserController) ChangePassword(w http.ResponseWriter, r *http.Request) 
 	if !httputil.DecodeJSON(w, r, &req) {
 		return
 	}
-	if req.OldPassword == "" || req.NewPassword == "" {
+	// Users without a password, who sign in through an external provider, set
+	// their first one; they confirm it there (FR-184).
+	if req.OldPassword == "" && user.HasPassword() || req.NewPassword == "" {
 		httputil.Error(w, http.StatusBadRequest, "MISSING_FIELDS", "Old and new passwords are required")
 		return
 	}

@@ -157,6 +157,13 @@ func (s *userStore) Delete(ctx context.Context, id string) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	_, err = tx.ExecContext(ctx,
+		`DELETE FROM personal_data WHERE owner_table = 'external_identities'
+		 AND owner_id IN (SELECT id FROM external_identities WHERE user_id = ?)`, id)
+	if err != nil {
+		return fmt.Errorf("user delete: delete external identity: %w", err)
+	}
+
 	_, err = tx.ExecContext(ctx, `DELETE FROM personal_data WHERE owner_table = 'users' AND owner_id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("user delete: delete personal data: %w", err)

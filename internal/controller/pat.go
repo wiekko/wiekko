@@ -91,6 +91,10 @@ func (c *PATController) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
+		if errors.Is(err, service.ErrConfirmationRequired) {
+			httputil.Error(w, http.StatusForbidden, "CONFIRMATION_REQUIRED", errorText(err))
+			return
+		}
 		httputil.Error(w, http.StatusBadRequest, "CREATE_FAILED", errorText(err))
 		return
 	}

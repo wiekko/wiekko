@@ -176,6 +176,12 @@ func (s *AuthService) createChallenge(ctx context.Context, user *model.User, ip,
 }
 
 func (s *AuthService) createSession(ctx context.Context, user *model.User, ip, userAgent string) (*LoginResult, error) {
+	return s.openSession(ctx, user, ip, userAgent, false)
+}
+
+// openSession creates a session; viaProvider says that the user signed in
+// through the external provider (FR-184).
+func (s *AuthService) openSession(ctx context.Context, user *model.User, ip, userAgent string, viaProvider bool) (*LoginResult, error) {
 	sessionID, err := generateToken(sessionTokenBytes)
 	if err != nil {
 		return nil, fmt.Errorf("generate session token: %w", err)
@@ -194,6 +200,8 @@ func (s *AuthService) createSession(ctx context.Context, user *model.User, ip, u
 		ExpiresAt: now.Add(s.cfg.SessionTTL).Format(time.RFC3339),
 		IPAddress: ip,
 		UserAgent: userAgent,
+
+		ViaProvider: viaProvider,
 	}
 	if err := s.sessions.Create(ctx, session); err != nil {
 		return nil, fmt.Errorf("create session: %w", err)
@@ -233,6 +241,12 @@ func (s *AuthService) ValidateSession(ctx context.Context, sessionID string) (*m
 	}
 	if user.Status != model.UserStatusActive {
 		return nil, "", errors.New("account is not active")
+	}
+
+	// Judged by the current setting, so that turning it off takes effect at
+	// once, also for open sessions.
+	if session.ViaProvider && s.cfg != nil && s.cfg.OIDC.Enabled() && s.cfg.OIDC.SecondFactor {
+		user.SecondFactorByProvider = true
 	}
 
 	return user, session.CSRFToken, nil

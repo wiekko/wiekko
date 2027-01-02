@@ -73,7 +73,9 @@ templ UserDetailPage(props UserDetailProps) {
 						@detailField("Email", props.Target.Email)
 						@detailField("Display Name", props.Target.DisplayName)
 						@detailField("Two-Factor Authentication", twoFactorLabel(props.Target.TOTPEnabled))
-						if props.Target.MustChangePassword {
+						if !props.Target.HasPassword() {
+							@detailField("Password", "None; signs in through the external provider")
+						} else if props.Target.MustChangePassword {
 							@detailField("Password", "To be changed at next sign-in")
 						}
 						@detailField("Created", formatDate(props.Target.CreatedAt))

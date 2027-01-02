@@ -48,7 +48,7 @@ func (s *DashboardService) ProductSummaries(ctx context.Context, user *model.Use
 		summary.Role = s.resolveRole(ctx, user, p.ID)
 
 		// A product the user cannot open shows nothing of its content.
-		if p.TwoFactorRequired && !user.TOTPEnabled {
+		if p.TwoFactorRequired && !user.HasSecondFactor() {
 			summary.TwoFactorLocked = true
 			summaries = append(summaries, summary)
 			continue

@@ -41,6 +41,11 @@ type TwoFactorCardProps struct {
 	// ProductID is the product the standalone page was opened for; the card
 	// links back to it once setup is done.
 	ProductID string
+	// Confirm says how turning 2FA off is confirmed.
+	Confirm ConfirmProps
+	// ByProvider names the provider whose sign-in counts as the second factor
+	// of this session (FR-184).
+	ByProvider string
 }
 
 // TwoFactorSetupProps holds the data for the standalone setup page.
@@ -131,7 +136,9 @@ templ disabledView(props TwoFactorCardProps) {
 			<div>
 				<p class="text-sm font-medium text-gray-900 dark:text-gray-100">Not configured</p>
 				<p class="text-sm text-gray-500 dark:text-gray-400">
-					if props.Enforced {
+					if props.ByProvider != "" {
+						You signed in with { props.ByProvider }, which counts as your second factor. Set up an authenticator app if you also sign in with a password.
+					} else if props.Enforced {
 						Two-factor authentication is { props.EnforcedBy }. Protect your account with a code from an authenticator app.
 					} else {
 						Protect your account with a code from an authenticator app.
@@ -267,14 +274,18 @@ templ enabledView(props TwoFactorCardProps) {
 			<details class="group rounded-md ring-1 ring-gray-200 dark:ring-gray-700" open?={ props.Section == "disable" }>
 				<summary class="cursor-pointer px-4 py-3 text-sm font-medium text-red-700 dark:text-red-400">Turn off two-factor authentication</summary>
 				<form class="space-y-4 px-4 pb-4" hx-post="/user/2fa/disable" hx-target="#twofactor-card" hx-swap="outerHTML">
-					@ui.TextInput(ui.InputProps{
-						ID:       "totp-disable-password",
-						Name:     "password",
-						Label:    "Current Password",
-						Type:      "password",
-						Required:  true,
-						Autofocus: props.Section == "disable",
-					})
+					if props.Confirm.HasPassword {
+						@ui.TextInput(ui.InputProps{
+							ID:        "totp-disable-password",
+							Name:      "password",
+							Label:     "Current Password",
+							Type:      "password",
+							Required:  true,
+							Autofocus: props.Section == "disable",
+						})
+					} else {
+						@confirmAtProvider(props.Confirm, "profile")
+					}
 					@ui.CodeInput(ui.CodeInputProps{
 						ID:            "totp-disable-code",
 						Name:          "code",

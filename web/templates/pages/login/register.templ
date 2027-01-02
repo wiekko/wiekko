@@ -20,6 +20,12 @@ type RegisterFormProps struct {
 	DisplayName string
 	// EmailLocked shows the email as fixed: an invitation was sent to it.
 	EmailLocked bool
+	// NoPassword: the person signs in through the external provider.
+	NoPassword bool
+	// Provider offers creating the account through the external provider
+	// instead, at ProviderURL. Empty: not offered.
+	Provider    string
+	ProviderURL string
 	Error       string
 }
 
@@ -31,6 +37,9 @@ templ RegisterPage(title, intro string, props RegisterFormProps) {
 			<p class="mb-6 text-sm text-gray-600 dark:text-gray-400">{ intro }</p>
 		}
 		@RegisterForm(props)
+		if props.Provider != "" {
+			@providerButton(props.ProviderURL, "Continue with "+props.Provider)
+		}
 		<p class="mt-6 text-center text-sm text-gray-500 dark:text-gray-400">
 			Already have an account?
 			<a href="/login" class="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300">Sign in</a>
@@ -50,7 +59,7 @@ templ RegisterForm(props RegisterFormProps) {
 			Value:     props.Username,
 			Required:  true,
 			Autofocus: true,
-			HelpText:  "Used to sign in, and visible to the people you work with.",
+			HelpText:  usernameHelp(props.NoPassword),
 		})
 		if props.EmailLocked {
 			@ui.TextInput(ui.InputProps{
@@ -79,20 +88,22 @@ templ RegisterForm(props RegisterFormProps) {
 			Value:    props.DisplayName,
 			HelpText: "Optional; defaults to your username.",
 		})
-		@ui.TextInput(ui.InputProps{
-			ID:       "password",
-			Name:     "password",
-			Label:    "Password",
-			Type:     "password",
-			Required: true,
-		})
-		@ui.TextInput(ui.InputProps{
-			ID:       "password_confirm",
-			Name:     "password_confirm",
-			Label:    "Confirm password",
-			Type:     "password",
-			Required: true,
-		})
+		if !props.NoPassword {
+			@ui.TextInput(ui.InputProps{
+				ID:       "password",
+				Name:     "password",
+				Label:    "Password",
+				Type:     "password",
+				Required: true,
+			})
+			@ui.TextInput(ui.InputProps{
+				ID:       "password_confirm",
+				Name:     "password_confirm",
+				Label:    "Confirm password",
+				Type:     "password",
+				Required: true,
+			})
+		}
 		@ui.Button(ui.ButtonProps{
 			Label:   "Create account",
 			Variant: "primary",
@@ -100,6 +111,13 @@ templ RegisterForm(props RegisterFormProps) {
 			Type:    "submit",
 		})
 	</form>
+}
+
+func usernameHelp(noPassword bool) string {
+	if noPassword {
+		return "Visible to the people you work with."
+	}
+	return "Used to sign in, and visible to the people you work with."
 }
 
 // RegisterDone replaces the form after an htmx submit that created an account

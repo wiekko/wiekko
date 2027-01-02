@@ -52,7 +52,8 @@ People who have no account yet can be invited:
    Without email, there is no choice: Wiekko always shows the link, and the form says so.
 3. Choose **Send Invitation**, or **Create Link** for a link. A link is shown only this once, so copy it right
    away.
-4. The link opens a page where they choose a username and password. Their account gets the invited email
+4. The link opens a page where they choose a username and password, or, if your server offers it, go on with
+   an external provider such as Pocket ID and only choose a username. Their account gets the invited email
    address, joins the product with the invited role, and they are signed in right away.
 
 An invitation link works once and expires after 7 days. If it was lost or has expired, choose **New Link** next to
@@ -104,4 +105,22 @@ Under your user menu:
 
 - **Profile** (`/user/profile`): display name, email address, password, two-factor authentication,
   [notifications](concepts.md#notifications), theme, and a request to delete your account.
+  If your server offers it, this is also where you connect an
+  [external sign-in](#sign-in-through-an-external-provider).
 - **API Tokens** (`/user/tokens`): personal access tokens for the [CLI](../cli/setup.md).
+
+### Sign in through an external provider
+
+If your administrator has set up a provider such as Pocket ID, the sign-in page has a button **Sign in with …**
+next to username and password.
+
+- **You already have an account:** connect it once. Sign in with your password, open your profile, enter your
+  password in the provider's card and choose **Connect**. You sign in at the provider, come back to Wiekko, and
+  can use the button from then on. Your password keeps working. Having the same email address at the provider
+  does not connect anything by itself.
+- **You are invited:** open the invitation and choose the provider there. You only pick a username.
+- **You have no password** because you signed up through the provider: where Wiekko would ask others for their
+  password, for example before it deletes your account, choose **Confirm with …** and sign in at the provider
+  again. You then have five minutes. You can also set a password on your profile page.
+- **Disconnect** on your profile page ends the connection. Set a password first if you have none: it would be
+  your only way in.

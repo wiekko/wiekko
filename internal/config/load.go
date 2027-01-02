@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"wiekko.net/internal/mail"
 )
@@ -49,6 +50,9 @@ func Load(args []string) (*Config, error) {
 	}
 
 	if err := loadMail(cfg); err != nil {
+		return nil, err
+	}
+	if err := loadOIDC(cfg); err != nil {
 		return nil, err
 	}
 
@@ -266,6 +270,60 @@ func ParseTrustedProxies(spec string) ([]netip.Prefix, error) {
 		out = append(out, netip.PrefixFrom(addr, addr.BitLen()))
 	}
 	return out, nil
+}
+
+// DefaultOIDCName is what the sign-in button calls a provider without a name.
+const DefaultOIDCName = "single sign-on"
+
+// loadOIDC reads the settings of the external sign-in provider, from the
+// environment only, like the mail settings: they include a secret.
+func loadOIDC(cfg *Config) error {
+	c := OIDCConfig{
+		Issuer:       strings.TrimSpace(os.Getenv("WIEKKO_OIDC_ISSUER")),
+		ClientID:     strings.TrimSpace(os.Getenv("WIEKKO_OIDC_CLIENT_ID")),
+		ClientSecret: strings.TrimSpace(os.Getenv("WIEKKO_OIDC_CLIENT_SECRET")),
+		Name:         strings.TrimSpace(os.Getenv("WIEKKO_OIDC_NAME")),
+		CAFile:       strings.TrimSpace(os.Getenv("WIEKKO_OIDC_CA_FILE")),
+	}
+	switch v := strings.TrimSpace(os.Getenv("WIEKKO_OIDC_SECOND_FACTOR")); v {
+	case "", "false", "0":
+	case "true", "1":
+		c.SecondFactor = true
+	default:
+		return fmt.Errorf("config: WIEKKO_OIDC_SECOND_FACTOR must be true or false")
+	}
+	if c == (OIDCConfig{}) {
+		return nil
+	}
+	if c.Issuer == "" || c.ClientID == "" || c.ClientSecret == "" {
+		return fmt.Errorf("config: an external sign-in provider needs WIEKKO_OIDC_ISSUER, WIEKKO_OIDC_CLIENT_ID and WIEKKO_OIDC_CLIENT_SECRET")
+	}
+	u, err := url.Parse(c.Issuer)
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
+		(u.Scheme != "https" && (u.Scheme != "http" || !isLoopback(u.Hostname()))) {
+		return fmt.Errorf("config: WIEKKO_OIDC_ISSUER %q must be an https URL like https://id.example.com (http only for localhost)", c.Issuer)
+	}
+	// The provider sends the browser back to a fixed address that is
+	// registered there; it must not depend on the Host header of a request.
+	if cfg.PublicURL == "" {
+		return fmt.Errorf("config: an external sign-in provider (WIEKKO_OIDC_ISSUER) requires WIEKKO_PUBLIC_URL, the address the provider sends users back to")
+	}
+	if c.Name == "" {
+		c.Name = DefaultOIDCName
+	}
+	if utf8.RuneCountInString(c.Name) > 40 {
+		return fmt.Errorf("config: WIEKKO_OIDC_NAME must not be longer than 40 characters")
+	}
+	cfg.OIDC = c
+	return nil
+}
+
+func isLoopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	addr, err := netip.ParseAddr(host)
+	return err == nil && addr.IsLoopback()
 }
 
 // loadMail reads the mail settings, from the environment only: several are

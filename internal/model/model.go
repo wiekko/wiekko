@@ -17,9 +17,21 @@ type User struct {
 	// MustChangePassword: the password was chosen by an administrator, and the
 	// user has to replace it before a session gives access to anything (FR-182).
 	MustChangePassword bool
-	CreatedAt          string // RFC 3339
-	UpdatedAt          string // RFC 3339
+	// SecondFactorByProvider is not stored with the user: it is set on the user
+	// of a web session opened through an external provider whose sign-in the
+	// server accepts as a second factor (FR-184).
+	SecondFactorByProvider bool
+	CreatedAt              string // RFC 3339
+	UpdatedAt              string // RFC 3339
 }
+
+// HasPassword reports whether the user can sign in with a password. Accounts
+// created through an external provider have none until their owner sets one.
+func (u *User) HasPassword() bool { return u.PasswordHash != "" }
+
+// HasSecondFactor reports whether the user meets a 2FA requirement: with TOTP,
+// or through the provider they signed in with.
+func (u *User) HasSecondFactor() bool { return u.TOTPEnabled || u.SecondFactorByProvider }
 
 // User status constants.
 const (
@@ -38,6 +50,44 @@ type Session struct {
 	ExpiresAt string
 	IPAddress string
 	UserAgent string
+	// ViaProvider: opened by a sign-in through the external provider (FR-184).
+	ViaProvider bool
+	// ConfirmedAt is when the user last confirmed who they are by signing in
+	// at the provider again; empty if never in this session.
+	ConfirmedAt string
+}
+
+// ExternalIdentity connects an account to a person at an external sign-in
+// provider (FR-184).
+type ExternalIdentity struct {
+	ID        string
+	UserID    string
+	Issuer    string
+	Subject   string // plaintext; encrypted at rest by the store
+	CreatedAt string
+}
+
+// Purposes of an ExternalFlow.
+const (
+	ExternalFlowLogin    = "login"    // sign in, or sign up if that is open
+	ExternalFlowInvite   = "invite"   // accept an invitation
+	ExternalFlowConnect  = "connect"  // connect the account of a session
+	ExternalFlowConfirm  = "confirm"  // confirm who uses a session
+	ExternalFlowRegister = "register" // back from the provider, choosing a username
+)
+
+// ExternalFlow is a trip to the external provider under way, or a sign-up
+// that waits for the person to choose a username.
+type ExternalFlow struct {
+	ID             string // SHA-256 of the token in the browser's cookie
+	Purpose        string
+	UserID         string // connect and confirm only
+	SessionKey     string // stored key of the session; connect and confirm only
+	InvitationHash string // hash of the invitation's token, if any
+	ReturnTo       string
+	Payload        string // plaintext; encrypted at rest by the store
+	CreatedAt      string
+	ExpiresAt      string
 }
 
 // LoginChallenge is a pending second login step: the password was accepted

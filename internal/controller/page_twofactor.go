@@ -21,6 +21,10 @@ func (c *PageUserController) twoFactorCard(r *http.Request, user *model.User, st
 	props := userpage.TwoFactorCardProps{
 		Enabled:    user.TOTPEnabled,
 		Standalone: standalone,
+		Confirm:    c.confirmProps(r, user),
+	}
+	if user.SecondFactorByProvider {
+		props.ByProvider = c.external.Name()
 	}
 	req, err := c.twoFactor.Requirement(r.Context(), user)
 	if err != nil {
@@ -200,6 +204,7 @@ func twoFactorMessage(err error) string {
 	case errors.Is(err, service.ErrInvalidTOTPCode):
 		return "That code is not valid. Check the time on your device and try the next code."
 	case errors.Is(err, service.ErrIncorrectPassword),
+		errors.Is(err, service.ErrConfirmationRequired),
 		errors.Is(err, service.ErrTOTPEnforced),
 		errors.Is(err, service.ErrTOTPAlreadyEnabled),
 		errors.Is(err, service.ErrTOTPNotEnabled),

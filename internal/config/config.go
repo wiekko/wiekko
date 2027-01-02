@@ -61,4 +61,27 @@ type Config struct {
 	// Mail configures the transport for invitation and password reset emails
 	// (AC-10). Its zero value means wiekko sends no mail.
 	Mail mail.Config
+	// OIDC configures the external sign-in provider (FR-184). Its zero value
+	// means users sign in with username and password only.
+	OIDC OIDCConfig
 }
+
+// OIDCConfig describes an OpenID Connect provider.
+type OIDCConfig struct {
+	// Issuer is the provider's issuer address, exactly as its discovery
+	// document states it (a trailing slash matters).
+	Issuer       string
+	ClientID     string
+	ClientSecret string
+	// Name is what the sign-in button calls the provider.
+	Name string
+	// CAFile is a PEM file with further certificate authorities to trust when
+	// talking to the provider.
+	CAFile string
+	// SecondFactor declares that a sign-in at the provider is as good as a
+	// second factor, so that Wiekko does not ask for its own.
+	SecondFactor bool
+}
+
+// Enabled reports whether a provider is configured.
+func (c OIDCConfig) Enabled() bool { return c.Issuer != "" }

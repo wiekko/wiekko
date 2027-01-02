@@ -6,10 +6,10 @@ package user
 import (
 	"strconv"
 
+	"wiekko.net/internal/model"
 	"wiekko.net/web/templates"
 	layout "wiekko.net/web/templates/layout"
 	"wiekko.net/web/templates/ui"
-	"wiekko.net/internal/model"
 )
 
 // ProfileProps holds the data for the user profile page.
@@ -24,6 +24,8 @@ type ProfileProps struct {
 	SoleOwnerOf []*model.Product
 	// Notifications says for each kind whether the user gets it (FR-126).
 	Notifications map[string]bool
+	// Provider is the external sign-in provider; without a name there is none.
+	Provider ProviderCardProps
 }
 
 templ ProfilePage(props ProfileProps) {
@@ -50,7 +52,11 @@ templ ProfilePage(props ProfileProps) {
 			<!-- Edit profile -->
 			@ProfileCard(props.User, "")
 			<!-- Change password -->
-			@PasswordCard("", false)
+			@PasswordCard(PasswordCardProps{Confirm: props.Provider.Confirm})
+			<!-- External sign-in -->
+			if props.Provider.Name != "" {
+				@ProviderCard(props.Provider)
+			}
 			<!-- Two-factor authentication -->
 			@TwoFactorCard(props.TwoFactor)
 			<!-- Notifications -->
@@ -98,6 +104,10 @@ templ ProfilePage(props ProfileProps) {
 								</li>
 							}
 						</ul>
+					} else if !props.Provider.Confirm.Ready() {
+						<p class="text-sm font-medium text-gray-900 dark:text-gray-100">Delete Account</p>
+						<p class="mb-3 text-sm text-gray-500 dark:text-gray-400">Permanently delete your account and all associated data.</p>
+						@confirmAtProvider(props.Provider.Confirm, "profile")
 					} else {
 						<form
 							class="flex flex-wrap items-end justify-between gap-4"
@@ -106,21 +116,28 @@ templ ProfilePage(props ProfileProps) {
 						>
 							<div>
 								<p class="text-sm font-medium text-gray-900 dark:text-gray-100">Delete Account</p>
-								<p class="text-sm text-gray-500 dark:text-gray-400">Permanently delete your account and all associated data. Enter your password to confirm.</p>
+								<p class="text-sm text-gray-500 dark:text-gray-400">
+									Permanently delete your account and all associated data.
+									if props.Provider.Confirm.HasPassword {
+										Enter your password to confirm.
+									}
+								</p>
 							</div>
 							<div class="flex items-end gap-3">
-								<div>
-									<label for="delete-account-password" class="sr-only">Your password</label>
-									<input
-										type="password"
-										id="delete-account-password"
-										name="password"
-										required
-										autocomplete="current-password"
-										placeholder="Your password"
-										class="block w-48 rounded-md border-0 px-3 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-red-500 sm:text-sm dark:bg-gray-900 dark:text-gray-100 dark:ring-gray-600"
-									/>
-								</div>
+								if props.Provider.Confirm.HasPassword {
+									<div>
+										<label for="delete-account-password" class="sr-only">Your password</label>
+										<input
+											type="password"
+											id="delete-account-password"
+											name="password"
+											required
+											autocomplete="current-password"
+											placeholder="Your password"
+											class="block w-48 rounded-md border-0 px-3 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-red-500 sm:text-sm dark:bg-gray-900 dark:text-gray-100 dark:ring-gray-600"
+										/>
+									</div>
+								}
 								<button
 									type="submit"
 									class="inline-flex items-center gap-2 rounded-md bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-500 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 dark:focus:ring-offset-gray-900"
@@ -206,48 +223,75 @@ templ NotificationSwitch(kind string, on bool) {
 	</div>
 }
 
-// PasswordCard renders the password change form. Returned as fragment on htmx update.
-templ PasswordCard(feedback string, isError bool) {
+// PasswordCardProps drives the password card.
+type PasswordCardProps struct {
+	Confirm  ConfirmProps
+	Feedback string
+	IsError  bool
+}
+
+// PasswordCard renders the password change form; users without a password set
+// their first one. Returned as fragment on htmx update.
+templ PasswordCard(props PasswordCardProps) {
 	<div id="password-card">
 		@ui.Card() {
-			@ui.CardHeader("Change Password") {
+			@ui.CardHeader(passwordCardTitle(props.Confirm)) {
 			}
 			@ui.CardBody() {
-				<form class="space-y-4" hx-post="/user/profile/password" hx-target="#password-card" hx-swap="outerHTML">
-					@ui.TextInput(ui.InputProps{
-						ID:       "current-password",
-						Name:     "old_password",
-						Label:    "Current Password",
-						Type:     "password",
-						Required: true,
-					})
-					@ui.TextInput(ui.InputProps{
-						ID:       "new-password",
-						Name:     "new_password",
-						Label:    "New Password",
-						Type:     "password",
-						Required: true,
-					})
-					@ui.TextInput(ui.InputProps{
-						ID:       "confirm-password",
-						Name:     "confirm_password",
-						Label:    "Confirm New Password",
-						Type:     "password",
-						Required: true,
-					})
-					@Feedback(feedback, isError)
-					<div class="flex justify-end">
-						@ui.Button(ui.ButtonProps{
-							Label:   "Change Password",
-							Variant: "primary",
-							Size:    "md",
-							Type:    "submit",
-						})
+				if !props.Confirm.HasPassword {
+					<div class="mb-4 space-y-3">
+						<p class="text-sm text-gray-500 dark:text-gray-400">With a password you can also sign in with your username.</p>
+						@confirmAtProvider(props.Confirm, "profile")
 					</div>
-				</form>
+				}
+				if props.Confirm.Ready() {
+					<form class="space-y-4" hx-post="/user/profile/password" hx-target="#password-card" hx-swap="outerHTML">
+						if props.Confirm.HasPassword {
+							@ui.TextInput(ui.InputProps{
+								ID:       "current-password",
+								Name:     "old_password",
+								Label:    "Current Password",
+								Type:     "password",
+								Required: true,
+							})
+						}
+						@ui.TextInput(ui.InputProps{
+							ID:       "new-password",
+							Name:     "new_password",
+							Label:    "New Password",
+							Type:     "password",
+							Required: true,
+						})
+						@ui.TextInput(ui.InputProps{
+							ID:       "confirm-password",
+							Name:     "confirm_password",
+							Label:    "Confirm New Password",
+							Type:     "password",
+							Required: true,
+						})
+						@Feedback(props.Feedback, props.IsError)
+						<div class="flex justify-end">
+							@ui.Button(ui.ButtonProps{
+								Label:   passwordCardTitle(props.Confirm),
+								Variant: "primary",
+								Size:    "md",
+								Type:    "submit",
+							})
+						</div>
+					</form>
+				} else {
+					@Feedback(props.Feedback, props.IsError)
+				}
 			}
 		}
 	</div>
+}
+
+func passwordCardTitle(p ConfirmProps) string {
+	if p.HasPassword {
+		return "Change Password"
+	}
+	return "Set a Password"
 }
 
 // Feedback renders an inline success or error message.

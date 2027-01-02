@@ -6,26 +6,35 @@ package router
 import (
 	"net/http"
 
+	"wiekko.net/internal/auth/oidc"
 	"wiekko.net/internal/controller"
 	"wiekko.net/internal/middleware"
 	"wiekko.net/internal/service"
 )
 
 func mountPages(mux *http.ServeMux, svc *service.Services, cookieSecure bool, maxUploadBytes int64, publicURL string) {
-	loginCtrl := controller.NewPageLogin(svc.Auth, svc.Setting, svc.PasswordReset, cookieSecure)
+	loginCtrl := controller.NewPageLogin(svc.Auth, svc.Setting, svc.PasswordReset, cookieSecure).WithExternal(svc.External)
 	registerCtrl := controller.NewPageRegister(svc.User, loginCtrl)
+	externalCtrl := controller.NewPageExternal(svc.External, loginCtrl, registerCtrl)
 	resetCtrl := controller.NewPagePasswordReset(svc.PasswordReset)
 	dashCtrl := controller.NewPageDashboard(svc.Dashboard, svc.Setting)
 	adminCtrl := controller.NewPageAdmin(svc.User, svc.Setting, svc.Invitation, svc.TwoFactor, svc.Audit, svc.Product)
-	userCtrl := controller.NewPageUser(svc.User, svc.PAT, svc.TwoFactor, svc.Product, svc.Notification).WithPublicURL(publicURL)
-	productCtrl := controller.NewPageProduct(svc.Product, svc.Dashboard, svc.Setting, svc.User, svc.Invitation, svc.Milestone, svc.Component, svc.Testing, svc.Backlog, svc.Category, svc.Constraint, svc.Discussion, svc.Audit, maxUploadBytes).WithBulk(svc.Bulk)
+	userCtrl := controller.NewPageUser(svc.User, svc.PAT, svc.TwoFactor, svc.Product, svc.Notification).WithPublicURL(publicURL).WithExternal(svc.External, cookieSecure)
+	productCtrl := controller.NewPageProduct(svc.Product, svc.Dashboard, svc.Setting, svc.User, svc.Invitation, svc.Milestone, svc.Component, svc.Testing, svc.Backlog, svc.Category, svc.Constraint, svc.Discussion, svc.Audit, maxUploadBytes).WithBulk(svc.Bulk).WithExternal(svc.External)
 	productCtrl.UseDocuments(svc.Document)
 	upload := pageUpload(productCtrl)
 
 	// Public pages.
 	mux.HandleFunc("GET /login", loginCtrl.Show)
 	mux.HandleFunc("POST /login", loginCtrl.Login)
+	mux.HandleFunc("GET /login/totp", loginCtrl.ShowTOTP)
 	mux.HandleFunc("POST /login/totp", loginCtrl.LoginTOTP)
+	// Sign-in through an external provider (FR-184); 404 without one.
+	mux.HandleFunc("GET /login/oidc", externalCtrl.Start)
+	mux.HandleFunc("GET "+oidc.CallbackPath, externalCtrl.Callback)
+	mux.HandleFunc("GET /login/oidc/register", externalCtrl.ShowRegister)
+	mux.HandleFunc("POST /login/oidc/register", externalCtrl.Register)
+	mux.HandleFunc("GET /accept-invite/{token}/oidc", externalCtrl.StartInvite)
 	mux.HandleFunc("GET /register", registerCtrl.ShowRegister)
 	mux.HandleFunc("POST /register", registerCtrl.Register)
 	mux.HandleFunc("GET /accept-invite/{token}", registerCtrl.ShowAcceptInvite)
@@ -46,6 +55,9 @@ func mountPages(mux *http.ServeMux, svc *service.Services, cookieSecure bool, ma
 	mux.Handle("POST /user/profile", pageAuthed(http.HandlerFunc(userCtrl.UpdateProfile)))
 	mux.Handle("PATCH /user/profile/notifications", pageAuthed(http.HandlerFunc(userCtrl.UpdateNotifications)))
 	mux.Handle("POST /user/profile/password", pageAuthed(http.HandlerFunc(userCtrl.ChangePassword)))
+	mux.Handle("POST /user/profile/provider/connect", pageAuthed(http.HandlerFunc(userCtrl.ConnectProvider)))
+	mux.Handle("POST /user/profile/provider/confirm", pageAuthed(http.HandlerFunc(userCtrl.ConfirmAtProvider)))
+	mux.Handle("POST /user/profile/provider/disconnect", pageAuthed(http.HandlerFunc(userCtrl.DisconnectProvider)))
 	mux.Handle("POST /user/profile/delete", pageAuthed(http.HandlerFunc(userCtrl.RequestDeletion)))
 	mux.Handle("GET "+middleware.PasswordChangePath, pageAuthed(http.HandlerFunc(userCtrl.ReplacePasswordPage)))
 	mux.Handle("POST "+middleware.PasswordChangePath, pageAuthed(http.HandlerFunc(userCtrl.ReplacePassword)))

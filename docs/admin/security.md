@@ -167,7 +167,9 @@ administrator loses access, the way back is a change in the database. On the use
   settings can require uppercase and lowercase letters, digits and special characters in new passwords,
   and a minimum length from 8 to 128 characters.
 - **The password is asked for again** before two things a session alone must not be enough for: deleting
-  your own account, and creating an access token with the `account` or `admin` scope.
+  your own account, and creating an access token with the `account` or `admin` scope. It is also needed to
+  turn 2FA off and to connect an account to an external provider. Users without a password
+  [confirm at the provider](#signing-in-through-a-provider) instead.
 - **The last active administrator** cannot be locked, deleted or lose the role, by anyone including
   themselves. See [Further administrators](#further-administrators) for appointing a deputy.
 - **A product's last active owner** cannot step down, leave the product or delete their own account until
@@ -196,6 +198,41 @@ administrator loses access, the way back is a change in the database. On the use
   cannot be used to lock out a stranger; a user who is blocked this way should change their password.
   The server logs `second factor blocked after repeated wrong codes` with the user ID.
 
+### Signing in through a provider
+
+With an [external provider](configuration.md#external-sign-in) such as Pocket ID, the sign-in page also
+shows *Sign in with …*. The password sign-in stays, so the server remains usable while the provider is
+down. Keep at least one administrator with a password.
+
+- **Who is who:** Wiekko recognises people by the provider's address and the permanent identifier it gives
+  them (the `sub` claim), never by email address or username. Somebody who can choose their email address
+  at the provider cannot get into another person's account that way. Existing users therefore connect their
+  account once, on their profile page, confirming with their password.
+- **No account without your consent:** a person without a connected account gets one only through an
+  invitation, or through self-registration if you have enabled it, with moderation as configured.
+  Everyone else is turned away. The person chooses the username; an invitation keeps its email address and
+  role. The provider cannot make anybody an administrator or a member of a product.
+- **Locked accounts** and accounts that await approval cannot sign in through the provider either. Locking
+  an account only at the provider does not end its sessions in Wiekko, and its access tokens stay valid:
+  lock it in Wiekko as well.
+- **Two-factor authentication:** Wiekko asks for its own code after the provider's sign-in, too. If the
+  provider enforces strong sign-in for everybody, as Pocket ID does with passkeys, you can set
+  `WIEKKO_OIDC_SECOND_FACTOR=true`. Sessions opened through the provider then meet every 2FA requirement,
+  and no code is asked for. Sessions opened with a password still need TOTP. Do not set it if people can
+  sign in at the provider with a password alone: Wiekko cannot tell.
+- **Accounts without a password:** accounts created through the provider have none until their user sets
+  one. Where others enter their password, they sign in at the provider again; that counts for five minutes
+  and only in the same session. Wiekko insists on a fresh sign-in (`prompt=login`, `max_age=0`) and checks
+  the time the provider reports (`auth_time`). A provider that does not report it can still be used to sign
+  in, but not to confirm; such users need a password.
+- **The last way in** cannot be removed: disconnecting requires a password.
+- **If you change or remove the provider,** connections to the old one no longer work, since the address is
+  part of each connection. Users without a password then need one: through a reset link if mail is set up,
+  or from an administrator. Changing only the client or its secret does not affect connections.
+- **Records:** connecting, disconnecting and creating an account through the provider are in the audit
+  trail. Failures are in the server log with a reason, without the person's identifier, email address or
+  any secret.
+
 ### Temporary passwords
 
 A password that an administrator chose, for a [new account](#new-accounts) or in place of a forgotten one,
@@ -214,8 +251,8 @@ before anything else is accessible: pages lead to `/user/password`, and API call
 ### Records of administrative actions
 
 Changes to a product's team (adding and removing members, changing roles, transferring ownership) are
-recorded in the product's audit trail. Creating a user, and granting and withdrawing the administrator role,
-are recorded in the audit trail under `/admin/audit` (type *user*). Administrator actions (these, as well as approving, locking,
+recorded in the product's audit trail. Creating a user, granting and withdrawing the administrator role, and
+connecting to and disconnecting from an [external provider](#signing-in-through-a-provider) are recorded in the audit trail under `/admin/audit` (type *user*). Administrator actions (these, as well as approving, locking,
 unlocking and deleting users, setting passwords, resetting 2FA, changing instance settings) are written to the server log as
 `administrator action` with the administrator's and the affected user's ID and the client address. Keep
 the log if you need to trace them later.

@@ -80,6 +80,15 @@ type MockSessionStore struct {
 	DeleteExpiredFunc  func(ctx context.Context) error
 
 	DeleteByUserIDExceptFunc func(ctx context.Context, userID, keepID string) error
+	SetConfirmedFunc         func(ctx context.Context, key, userID, at string) (bool, error)
+	IsLiveFunc               func(ctx context.Context, key, userID string) (bool, error)
+}
+
+func (m *MockSessionStore) SetConfirmed(ctx context.Context, key, userID, at string) (bool, error) {
+	return m.SetConfirmedFunc(ctx, key, userID, at)
+}
+func (m *MockSessionStore) IsLive(ctx context.Context, key, userID string) (bool, error) {
+	return m.IsLiveFunc(ctx, key, userID)
 }
 
 func (m *MockSessionStore) Create(ctx context.Context, session *model.Session) error {

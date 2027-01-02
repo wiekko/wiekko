@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"wiekko.net/internal/access"
+	"wiekko.net/internal/auth"
 	"wiekko.net/internal/model"
 )
 
@@ -45,6 +46,7 @@ func Authenticate(sessions SessionValidator, pats PATValidator) func(http.Handle
 			if cookie, err := r.Cookie(sessionCookieName); err == nil && cookie.Value != "" {
 				if user, csrfToken, err := sessions.ValidateSession(ctx, cookie.Value); err == nil {
 					ctx = WithUser(ctx, user, "session", csrfToken)
+					ctx = auth.WithSessionID(ctx, cookie.Value)
 					next.ServeHTTP(w, r.WithContext(ctx))
 					return
 				}

@@ -123,12 +123,7 @@ func (c *PageRegisterController) AcceptInvite(w http.ResponseWriter, r *http.Req
 // the instance enforces 2FA with a second step), the login page takes over.
 func (c *PageRegisterController) signIn(w http.ResponseWriter, r *http.Request, user *model.User, password string) {
 	if user.Status != model.UserStatusActive {
-		if r.Header.Get("HX-Request") == "true" {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_ = login.RegisterDone(pendingApprovalMessage).Render(r.Context(), w)
-			return
-		}
-		c.renderMessage(w, r, http.StatusOK, "Account created", pendingApprovalMessage)
+		c.renderPendingApproval(w, r)
 		return
 	}
 	result, err := c.login.auth.Login(r.Context(), user.Username, password, clientIP(r), r.UserAgent())
@@ -139,12 +134,32 @@ func (c *PageRegisterController) signIn(w http.ResponseWriter, r *http.Request, 
 	c.login.finishLogin(w, r, result.SessionID)
 }
 
+// renderPendingApproval answers a sign-up that created an account the person
+// cannot use yet.
+func (c *PageRegisterController) renderPendingApproval(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("HX-Request") == "true" {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_ = login.RegisterDone(pendingApprovalMessage).Render(r.Context(), w)
+		return
+	}
+	c.renderMessage(w, r, http.StatusOK, "Account created", pendingApprovalMessage)
+}
+
 func (c *PageRegisterController) selfRegistrationEnabled(r *http.Request) bool {
 	v, err := c.login.settings.Get(r.Context(), "self_registration_enabled")
 	return err == nil && v == "true"
 }
 
 func (c *PageRegisterController) renderForm(w http.ResponseWriter, r *http.Request, status int, title, intro string, props login.RegisterFormProps) {
+	// Accounts can be created through the external provider as well; the
+	// person comes back to a form that asks for no password (FR-184).
+	if name := c.login.external.Name(); name != "" && !props.NoPassword {
+		props.Provider = name
+		props.ProviderURL = externalCookiePath
+		if props.Action != "/register" {
+			props.ProviderURL = props.Action + "/oidc"
+		}
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if r.Header.Get("HX-Request") == "true" {
 		// htmx swaps the response into the form; a 4xx would be discarded.

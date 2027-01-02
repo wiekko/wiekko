@@ -45,7 +45,7 @@ func RequireTwoFactorEnrollment(policy TwoFactorPolicy) func(http.Handler) http.
 			user := UserFromContext(r.Context())
 			// A pending password change comes first; RequirePasswordChange keeps
 			// the session away from everything else until it is done.
-			if user == nil || user.MustChangePassword || user.TOTPEnabled || AuthMethodFromContext(r.Context()) != "session" ||
+			if user == nil || user.MustChangePassword || user.HasSecondFactor() || AuthMethodFromContext(r.Context()) != "session" ||
 				twoFactorExempt(r) {
 				next.ServeHTTP(w, r)
 				return
@@ -104,6 +104,8 @@ func twoFactorExempt(r *http.Request) bool {
 		strings.HasPrefix(p, "/api/v1/user/me/totp"),
 		p == "/logout",
 		p == "/login",
+		p == "/login/totp",
+		strings.HasPrefix(p, "/login/oidc"),
 		p == "/api/v1/auth/logout",
 		p == "/api/v1/health",
 		p == "/api/v1/version",

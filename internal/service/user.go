@@ -34,6 +34,7 @@ type UserService struct {
 	products     store.ProductStore
 	productRoles store.ProductRoleStore
 	audit        store.AuditStore
+	external     store.ExternalStore
 	provider     auth.Provider
 
 	// regLimiter bounds account creation per client address; nil disables it.
@@ -78,6 +79,9 @@ type RegisterInput struct {
 	Email       string
 	DisplayName string
 	Password    string
+	// External connects the account to a person at the external sign-in
+	// provider, in place of a password (FR-184).
+	External *ExternalIdentityInput
 	// ClientIP is the address the request came from, for the limit on
 	// account creation per address. Empty: not limited (internal callers).
 	ClientIP string
@@ -107,7 +111,7 @@ func (s *UserService) Register(ctx context.Context, input RegisterInput) (*model
 		return nil, err
 	}
 
-	hash, err := s.validateAndHashPassword(ctx, input.Password)
+	hash, err := s.initialPasswordHash(ctx, input)
 	if err != nil {
 		return nil, err
 	}
@@ -130,10 +134,36 @@ func (s *UserService) Register(ctx context.Context, input RegisterInput) (*model
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}
-	if err := s.users.Create(ctx, user); err != nil {
-		return nil, fmt.Errorf("create user: %w", err)
+	err = inTx(ctx, s.tx, func(ctx context.Context) error { return s.createAccount(ctx, user, input.External) })
+	if err != nil {
+		return nil, err
 	}
 	return user, nil
+}
+
+// initialPasswordHash hashes the password of a new account. An account created
+// through the external provider has none.
+func (s *UserService) initialPasswordHash(ctx context.Context, input RegisterInput) (string, error) {
+	if input.External != nil {
+		return "", nil
+	}
+	return s.validateAndHashPassword(ctx, input.Password)
+}
+
+// createAccount stores the account of someone who signed up, with the
+// connection to the external provider if it came from there; that leaves two
+// entries in the audit trail. Call it in a transaction.
+func (s *UserService) createAccount(ctx context.Context, user *model.User, external *ExternalIdentityInput) error {
+	if err := s.users.Create(ctx, user); err != nil {
+		return fmt.Errorf("create user: %w", err)
+	}
+	if external == nil {
+		return nil
+	}
+	if err := s.auditUser(ctx, user.ID, "create"); err != nil {
+		return err
+	}
+	return s.createConnection(ctx, user.ID, external)
 }
 
 // AdminCreateUser creates an account on behalf of someone else (FR-182), and
@@ -186,7 +216,14 @@ func (s *UserService) AdminCreateUser(ctx context.Context, actor *model.User, in
 // LookupInvitation returns what a usable invitation offers, for the page its
 // link opens. Accepted, expired and unknown tokens are reported as errors.
 func (s *UserService) LookupInvitation(ctx context.Context, rawToken string) (*InvitationDetails, error) {
-	inv, err := s.usableInvitation(ctx, rawToken)
+	if rawToken == "" {
+		return nil, ErrInvitationInvalid
+	}
+	return s.lookupInvitation(ctx, hashPATToken(rawToken))
+}
+
+func (s *UserService) lookupInvitation(ctx context.Context, tokenHash string) (*InvitationDetails, error) {
+	inv, err := s.usableInvitationByHash(ctx, tokenHash)
 	if err != nil {
 		return nil, err
 	}
@@ -203,10 +240,14 @@ func (s *UserService) LookupInvitation(ctx context.Context, rawToken string) (*I
 // invitation also makes the new user a member of that product with the
 // invited role (FR-77).
 func (s *UserService) AcceptInvitation(ctx context.Context, rawToken string, input RegisterInput) (*model.User, error) {
+	return s.acceptInvitation(ctx, hashPATToken(rawToken), input)
+}
+
+func (s *UserService) acceptInvitation(ctx context.Context, tokenHash string, input RegisterInput) (*model.User, error) {
 	if err := s.countRegistration(input.ClientIP); err != nil {
 		return nil, err
 	}
-	inv, err := s.usableInvitation(ctx, rawToken)
+	inv, err := s.usableInvitationByHash(ctx, tokenHash)
 	if err != nil {
 		return nil, err
 	}
@@ -227,7 +268,7 @@ func (s *UserService) AcceptInvitation(ctx context.Context, rawToken string, inp
 		return nil, err
 	}
 
-	hash, err := s.validateAndHashPassword(ctx, input.Password)
+	hash, err := s.initialPasswordHash(ctx, input)
 	if err != nil {
 		return nil, err
 	}
@@ -248,8 +289,8 @@ func (s *UserService) AcceptInvitation(ctx context.Context, rawToken string, inp
 	// together. MarkAccepted only succeeds for an invitation nobody accepted
 	// meanwhile, so of two concurrent accepts the second rolls back.
 	err = inTx(ctx, s.tx, func(ctx context.Context) error {
-		if err := s.users.Create(ctx, user); err != nil {
-			return fmt.Errorf("create user: %w", err)
+		if err := s.createAccount(ctx, user, input.External); err != nil {
+			return err
 		}
 		if inv.ProductID != "" {
 			if err := s.productRoles.Create(ctx, &model.ProductRole{
@@ -298,7 +339,11 @@ func (s *UserService) usableInvitation(ctx context.Context, rawToken string) (*m
 	if rawToken == "" {
 		return nil, ErrInvitationInvalid
 	}
-	inv, err := s.invitations.GetByTokenHash(ctx, hashPATToken(rawToken))
+	return s.usableInvitationByHash(ctx, hashPATToken(rawToken))
+}
+
+func (s *UserService) usableInvitationByHash(ctx context.Context, tokenHash string) (*model.Invitation, error) {
+	inv, err := s.invitations.GetByTokenHash(ctx, tokenHash)
 	if err != nil {
 		return nil, ErrInvitationInvalid
 	}
@@ -318,7 +363,11 @@ func normalizeRegisterInput(input RegisterInput) (RegisterInput, error) {
 	input.Username = strings.TrimSpace(input.Username)
 	input.Email = strings.TrimSpace(input.Email)
 	input.DisplayName = strings.TrimSpace(input.DisplayName)
-	if input.Username == "" || input.Email == "" || input.Password == "" {
+	if input.External != nil {
+		if input.Username == "" || input.Email == "" {
+			return input, inputError(errors.New("username and email are required"))
+		}
+	} else if input.Username == "" || input.Email == "" || input.Password == "" {
 		return input, inputError(errors.New("username, email and password are required"))
 	}
 	if input.DisplayName == "" {
@@ -425,12 +474,20 @@ func (s *UserService) UpdateProfile(ctx context.Context, id string, input Update
 // everywhere else: whoever may have known the old password could also hold a
 // session. keepSessionID is the session the change was made from, which stays
 // valid; pass "" when there is none (a request with an access token).
+// Users without a password set their first one after confirming at their
+// external provider; oldPassword is then empty.
 func (s *UserService) ChangePassword(ctx context.Context, id, oldPassword, newPassword, keepSessionID string) error {
 	user, err := s.users.GetByID(ctx, id)
 	if err != nil {
 		return err
 	}
-	if err := s.provider.VerifyPassword(oldPassword, user.PasswordHash); err != nil {
+	if !user.HasPassword() {
+		// Their first password: they confirm who they are at the external
+		// provider instead (FR-184).
+		if err := confirmedByProvider(ctx, s.sessions, user); err != nil {
+			return err
+		}
+	} else if err := s.provider.VerifyPassword(oldPassword, user.PasswordHash); err != nil {
 		return errors.New("current password is incorrect")
 	}
 	if err := s.ensurePasswordReplaced(user, newPassword); err != nil {
@@ -657,7 +714,7 @@ func (s *UserService) RequestDeletion(ctx context.Context, id, password string) 
 		if err != nil {
 			return err
 		}
-		if err := confirmPassword(s.provider, user, password); err != nil {
+		if err := confirmIdentity(ctx, s.provider, s.sessions, user, password); err != nil {
 			return err
 		}
 	}

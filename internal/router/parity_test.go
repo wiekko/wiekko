@@ -20,6 +20,7 @@ import (
 // TestAPIParityEndpoints covers the REST endpoints added so that everything
 // the web UI changes can be changed through the API as well (FR-133):
 // product invitations, splitting statuses and a draft campaign's scope.
+// Connecting to an external sign-in provider needs one: TestExternalSignInAPI.
 func TestAPIParityEndpoints(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, driver string, db *sql.DB) {
 		e := newAccountEnv(t, driver, db)

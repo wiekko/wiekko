@@ -68,7 +68,7 @@ func (a *Authorizer) RequireRole(ctx context.Context, user *model.User, productI
 // it (SC-34), administrators included. Token-authenticated requests are
 // exempt: a token is a separate credential, as with the instance-level rules.
 func (a *Authorizer) checkTwoFactor(ctx context.Context, user *model.User, productID string) error {
-	if a.products == nil || user.TOTPEnabled || access.ViaToken(ctx) {
+	if a.products == nil || user.HasSecondFactor() || access.ViaToken(ctx) {
 		return nil
 	}
 	p, err := a.products.GetByID(ctx, productID)

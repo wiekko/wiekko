@@ -156,6 +156,7 @@ type TwoFactorService struct {
 	productRoles store.ProductRoleStore
 	products     store.ProductStore
 	provider     auth.Provider
+	sessions     store.SessionStore
 	now          func() time.Time
 
 	// limiter blocks a user's second factor after repeated wrong codes; nil
@@ -305,7 +306,7 @@ func (s *TwoFactorService) ProductLocked(ctx context.Context, user *model.User, 
 
 // LockedProduct returns the product if ProductLocked is true, else nil.
 func (s *TwoFactorService) LockedProduct(ctx context.Context, user *model.User, productID string) *model.Product {
-	if user.TOTPEnabled {
+	if user.HasSecondFactor() {
 		return nil
 	}
 	p, err := s.products.GetByID(ctx, productID)
@@ -420,10 +421,10 @@ func (s *TwoFactorService) Disable(ctx context.Context, userID, password, code s
 	if !user.TOTPEnabled {
 		return ErrTOTPNotEnabled
 	}
-	if s.provider.SupportsPasswordChange() {
-		if err := s.provider.VerifyPassword(password, user.PasswordHash); err != nil {
-			return ErrIncorrectPassword
-		}
+	if err := confirmIdentity(ctx, s.provider, s.sessions, user, password); errors.Is(err, ErrPasswordRequired) {
+		return ErrIncorrectPassword
+	} else if err != nil {
+		return err
 	}
 	if err := s.Verify(ctx, user, code); err != nil {
 		return err

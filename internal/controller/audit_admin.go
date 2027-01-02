@@ -61,6 +61,7 @@ var auditEntityTypes = []string{
 var auditActions = []string{
 	"create", "update", "delete", "link", "unlink", "restore", "start", "close", "reopen",
 	"split_statuses", "purge_audit", service.AuditActionGrantAdmin, service.AuditActionWithdrawAdmin,
+	service.AuditActionConnectProvider, service.AuditActionDisconnectProvider,
 }
 
 // writeAuditExport streams the entries matching the request's filter as

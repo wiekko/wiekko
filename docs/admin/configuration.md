@@ -140,6 +140,47 @@ At startup the log says `mail enabled` with the transport, or `mail disabled`. E
 address or the link. See [Security](security.md#email) for what the emails contain and how they are
 limited.
 
+### External sign-in
+
+Users can sign in through an OpenID Connect provider that you run or use, such as Pocket ID, next to the
+sign-in with username and password, which always stays. Without these variables nothing changes. They are
+read from the environment only; there are no flags.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `WIEKKO_OIDC_ISSUER` | empty: no provider | Issuer address of the provider, exactly as its discovery document (`<issuer>/.well-known/openid-configuration`) states it; a trailing slash matters. Must be `https`; `http` only for `localhost` and loopback addresses |
+| `WIEKKO_OIDC_CLIENT_ID` | none, required with an issuer | ID of the client you register for Wiekko at the provider |
+| `WIEKKO_OIDC_CLIENT_SECRET` | none, required with an issuer | Secret of that client |
+| `WIEKKO_OIDC_NAME` | `single sign-on` | What the button calls the provider: "Sign in with …". At most 40 characters |
+| `WIEKKO_OIDC_SECOND_FACTOR` | `false` | `true`: signing in at the provider counts as a second factor, so Wiekko does not ask for its own. Read [Security](security.md#signing-in-through-a-provider) first |
+| `WIEKKO_OIDC_CA_FILE` | empty | PEM file with further certificate authorities to trust for the provider, if its certificate comes from your own |
+
+[`WIEKKO_PUBLIC_URL`](#network) is required as well. At the provider, register a confidential client (one
+with a secret) that uses the authorization code flow, with this redirect or callback address:
+
+```text
+<WIEKKO_PUBLIC_URL>/login/oidc/callback
+```
+
+Wiekko asks for the scopes `openid`, `profile` and `email` and always uses PKCE (S256), so you can require
+it at the provider. For **Pocket ID**, add an OIDC client in its administration, enter the callback address
+above, and copy the client ID and the secret. The issuer is the address of your Pocket ID:
+
+```sh
+WIEKKO_PUBLIC_URL=https://wiekko.example.com
+WIEKKO_OIDC_ISSUER=https://id.example.com
+WIEKKO_OIDC_CLIENT_ID='<client ID>'
+WIEKKO_OIDC_CLIENT_SECRET='<client secret>'
+WIEKKO_OIDC_NAME='Pocket ID'
+```
+
+If Pocket ID restricts the client to user groups, only their members can sign in to Wiekko with it.
+
+An incomplete or invalid setting stops the server with an error. At startup the log says `external sign-in
+enabled` with the issuer and the callback address. The provider is contacted only when someone uses it, so
+Wiekko also starts while it is down; `external sign-in provider does not work` in the log says why a
+sign-in could not begin.
+
 ### Logging
 
 | Variable | Flag | Default | Meaning |
@@ -164,18 +205,22 @@ The pages are yours to write: Wiekko cannot know who runs it or how. What Wiekko
 privacy notice:
 
 - **Cookies:** `wiekko_session` (keeps a user signed in; deleted when the browser closes, the session
-  ends on the server after `WIEKKO_SESSION_TTL`) and `wiekko_login_challenge` (links the two steps of a
-  two-factor sign-in; 5 minutes). Both are strictly necessary, so no consent banner is needed; the sign-in
+  ends on the server after `WIEKKO_SESSION_TTL`), `wiekko_login_challenge` (links the two steps of a
+  two-factor sign-in; 5 minutes) and, with [external sign-in](#external-sign-in), `wiekko_oidc` (links the
+  way to the provider and back; 15 minutes). All are strictly necessary, so no consent banner is needed; the sign-in
   pages say which cookies are set.
 - **Browser storage:** `theme` (light or dark mode) and `htmx-history-cache` (recently visited pages, for
   the Back button), in the browser's local storage.
 - **Account data:** username, display name and email address (the latter two encrypted, see
-  [Encryption](#encryption)), password and token hashes, the two-factor secret (encrypted).
+  [Encryption](#encryption)), password and token hashes, the two-factor secret (encrypted). For accounts connected to an external provider, the
+  provider's address and the person's identifier there (encrypted). While somebody without an account
+  chooses a username, the name and email address the provider sent are kept, encrypted, for 15 minutes.
 - **Logs:** requests are logged without the client's address. Failed sign-ins (username, IP address,
   user agent) and administrators' actions (IP address) are logged with it, see [Logging](#logging).
   Failed sign-ins are also counted by IP address and username in memory for 15 minutes.
 - **No third parties:** the web interface loads nothing from other servers; fonts and scripts come with
-  `wiekkod`. Emails go through the transport you configure under [Mail](#mail).
+  `wiekkod`. Emails go through the transport you configure under [Mail](#mail). People who sign in through
+  an external provider visit that provider, which learns that they use Wiekko.
 
 ### Development
 
@@ -191,7 +236,7 @@ privacy notice:
   `WIEKKO_MAX_UPLOAD_BYTES`) is ignored and the default is used, without a warning. Check the values
   carefully.
 - An unknown log level or database driver stops the server with an error.
-- The mail settings are checked strictly: an invalid number, port or option stops the server with an
+- The mail and external sign-in settings are checked strictly: an invalid number, port or option stops the server with an
   error.
 
 ## Health check

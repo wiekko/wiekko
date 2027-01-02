@@ -65,6 +65,11 @@ func (p *Provider) Authenticate(ctx context.Context, username, password string) 
 		p.burnHash(password)
 		return nil, errors.New("account is not active")
 	}
+	if !user.HasPassword() {
+		// Signs in through the external provider only (FR-184).
+		p.burnHash(password)
+		return nil, errors.New("invalid credentials")
+	}
 	if err := p.VerifyPassword(password, user.PasswordHash); err != nil {
 		return nil, errors.New("invalid credentials")
 	}
